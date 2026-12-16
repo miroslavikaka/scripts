@@ -11218,18 +11218,39 @@ local FALLEN_RCS = (function()
         return nil
     end
     local function make_vector(x, y, z)
-        if type(Vector3) == "function" then
+        if type(Vector3) == "function" or type(Vector3) == "table" then
             local ok, v = pcall(Vector3, x, y, z)
             if ok and v then return v end
         end
-        if type(Vector3) == "table" and type(Vector3.New) == "function" then
-            local ok, v = pcall(Vector3.New, x, y, z)
-            if ok and v then return v end
+        if type(Vector3) == "table" then
+            local ctor = Vector3.new or Vector3.New
+            if type(ctor) == "function" then
+                local ok, v = pcall(ctor, x, y, z)
+                if ok and v then return v end
+            end
         end
-        return nil
+        return { X = x, Y = y, Z = z, x = x, y = y, z = z, [1] = x, [2] = y, [3] = z }
+    end
+    local function build_rotation_matrix(p, y)
+        local rp = math.rad(bound(p, -89, 89))
+        local ry = math.rad(y)
+        local sp, cp = math.sin(rp), math.cos(rp)
+        local sy, cy = math.sin(ry), math.cos(ry)
+        -- LookVector = { cp * sy, sp, -cp * cy }; Col 3 (Back) = -LookVector; Col 1 (Right) = { cy, 0, sy }
+        local rx, ry_c, rz = cy, 0, sy
+        local zx, zy, zz = -cp * sy, -sp, cp * cy
+        -- Col 2 (Up) = cross(Back, Right)
+        local ux = -sp * sy
+        local uy = cp
+        local uz = sp * cy
+        return {
+            rx, ux, zx,
+            ry_c, uy, zy,
+            rz, uz, zz,
+        }
     end
     local function turn_to(p, y)
-        -- Exact Infernal path first.
+        -- Exact Infernal path first when available.
         if camera then
             local pos_fn = camera.get_position or camera.GetPosition
             local look = camera.look_at or camera.LookAt
@@ -11250,7 +11271,13 @@ local FALLEN_RCS = (function()
                 end
             end
         end
-        -- Blueberry's documented camera rotation API fallback.
+        -- Direct Blueberry camera rotation matrix (no Vector3/camPos dependency).
+        local rot_mat = build_rotation_matrix(p, y)
+        if aim and type(aim.set_camera_rotation) == "function" then
+            local done, result = pcall(aim.set_camera_rotation, rot_mat)
+            if done and result ~= false then return true end
+        end
+        -- Fallback via aim.look_at_matrix when direct matrix call fails.
         if aim and type(aim.get_camera_position) == "function"
             and type(aim.look_at_matrix) == "function"
             and type(aim.set_camera_rotation) == "function"
@@ -11273,6 +11300,14 @@ local FALLEN_RCS = (function()
                         end
                     end
                 end
+            end
+        end
+        -- Documented Camera instance fallback.
+        if rbx and type(rbx.camera) == "function" then
+            local ok, cam = pcall(rbx.camera)
+            if ok and cam and type(cam.set_camera_rotation) == "function" then
+                local done, result = pcall(function() return cam:set_camera_rotation(rot_mat) end)
+                if done and result ~= false then return true end
             end
         end
         return false
