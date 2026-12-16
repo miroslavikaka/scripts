@@ -430,7 +430,7 @@ local defaults = {
     -- Recoil Control (ported from Infernal logic, adapted to Blueberry Drawing API).
     rcs_enabled = false,
     rcs_strength = 100,
-    rcs_sideways = true,
+    rcs_sideways = false,
     rcs_smooth = 35,
     rcs_humanize = 0,
 
@@ -493,7 +493,7 @@ local defaults = {
     armor_onplayer_glass = false,
     armor_esp_size = 18,
     armor_esp_range = 1200,
-    armor_esp_smooth = 18,
+    armor_esp_smooth = 0,
 
     -- Normal Armor ESP panel glow.
     armor_glow_enabled = true,
@@ -2004,17 +2004,33 @@ local function screen_size()
 end
 
 local function key_down(vk)
+    local is_mouse_vk = vk == 0x01 or vk == 0x02 or vk == 0x04 or vk == 0x05 or vk == 0x06
     if input then
+        if is_mouse_vk then
+            local mfn = input.is_mouse_down or input.IsMouseDown
+            if type(mfn) == "function" then
+                local ok, v = pcall(mfn, vk)
+                if ok and (v == true or (type(v) == "number" and v ~= 0)) then return true end
+            end
+        end
         local fn = input.is_key_down or input.IsKeyDown
         if type(fn) == "function" then
             local ok, v = pcall(fn, vk)
-            if ok then return v == true end
+            if ok and (v == true or (type(v) == "number" and v ~= 0)) then return true end
         end
     end
 
     if Windows and type(Windows.IsKeyPressed) == "function" then
         local ok, v = pcall(Windows.IsKeyPressed, vk)
-        if ok then return v == true end
+        if ok and (v == true or (type(v) == "number" and v ~= 0)) then return true end
+    end
+
+    if utility then
+        local fn = utility.key_down or utility.KeyDown
+        if type(fn) == "function" then
+            local ok, v = pcall(fn, vk)
+            if ok and (v == true or (type(v) == "number" and v ~= 0)) then return true end
+        end
     end
 
     return false
@@ -3733,8 +3749,9 @@ local function mouse_pos()
     end
 
     if type(a) == "table" then
-        a = tonumber(a.X or a.x or a[1]) or 0
-        b = tonumber(a.Y or a.y or a[2]) or 0
+        local tbl = a
+        a = tonumber(tbl.X or tbl.x or tbl[1]) or 0
+        b = tonumber(tbl.Y or tbl.y or tbl[2]) or 0
     elseif type(a) == "number" and type(b) == "number" then
         -- already valid
     elseif Windows and type(Windows.GetMousePos) == "function" then
@@ -10889,6 +10906,81 @@ function FALLEN_LOCAL_HOLDING_GUN()
     return holding
 end
 
+-- Shared camera matrix3 convention helper.
+-- Blueberry docs: rows = (right, up, -forward). Probe look_at_matrix once to handle both layouts safely.
+function FALLEN_MAKE_VEC3(x, y, z)
+    if type(Vector3) == "function" or type(Vector3) == "table" then
+        local ok, v = pcall(Vector3, x, y, z)
+        if ok and v then return v end
+    end
+    if type(Vector3) == "table" then
+        local ctor = Vector3.new or Vector3.New
+        if type(ctor) == "function" then
+            local ok, v = pcall(ctor, x, y, z)
+            if ok and v then return v end
+        end
+    end
+    return { X = x, Y = y, Z = z, x = x, y = y, z = z, [1] = x, [2] = y, [3] = z }
+end
+
+function FALLEN_MATRIX_IS_ROW_MAJOR()
+    if _G.FALLEN_MAT_ROW_MAJOR_CACHE ~= nil then
+        return _G.FALLEN_MAT_ROW_MAJOR_CACHE
+    end
+    if aim and type(aim.look_at_matrix) == "function" then
+        local ok, m = pcall(
+            aim.look_at_matrix,
+            FALLEN_MAKE_VEC3(0, 0, 0),
+            FALLEN_MAKE_VEC3(0, 6, -8)
+        )
+        if ok and type(m) == "table" and #m >= 9 then
+            local m6 = tonumber(m[6])
+            local m8 = tonumber(m[8])
+            local m9 = tonumber(m[9])
+            if m6 and m8 and m9 and m9 > 0.2 then
+                if m8 < -0.2 and m6 > 0.2 then
+                    _G.FALLEN_MAT_ROW_MAJOR_CACHE = true
+                    return true
+                elseif m6 < -0.2 and m8 > 0.2 then
+                    _G.FALLEN_MAT_ROW_MAJOR_CACHE = false
+                    return false
+                end
+            end
+        end
+    end
+    return true
+end
+
+function FALLEN_CAM_BASIS_FROM_ROT(rot)
+    if type(rot) ~= "table" or #rot < 9 then
+        return nil
+    end
+    local function norm3(x, y, z, fx_def, fy_def, fz_def)
+        local len = math.sqrt(x * x + y * y + z * z)
+        if len < 0.0001 then
+            return fx_def, fy_def, fz_def
+        end
+        return x / len, y / len, z / len
+    end
+    local rx, ry, rz, ux, uy, uz, fx, fy, fz
+    if FALLEN_MATRIX_IS_ROW_MAJOR() then
+        rx, ry, rz = tonumber(rot[1]), tonumber(rot[2]), tonumber(rot[3])
+        ux, uy, uz = tonumber(rot[4]), tonumber(rot[5]), tonumber(rot[6])
+        fx, fy, fz = tonumber(rot[7]), tonumber(rot[8]), tonumber(rot[9])
+    else
+        rx, ry, rz = tonumber(rot[1]), tonumber(rot[4]), tonumber(rot[7])
+        ux, uy, uz = tonumber(rot[2]), tonumber(rot[5]), tonumber(rot[8])
+        fx, fy, fz = tonumber(rot[3]), tonumber(rot[6]), tonumber(rot[9])
+    end
+    if not rx or not ry or not rz or not ux or not uy or not uz or not fx or not fy or not fz then
+        return nil
+    end
+    rx, ry, rz = norm3(rx, ry, rz, 1, 0, 0)
+    ux, uy, uz = norm3(ux, uy, uz, 0, 1, 0)
+    fx, fy, fz = norm3(-fx, -fy, -fz, 0, 0, -1)
+    return rx, ry, rz, ux, uy, uz, fx, fy, fz
+end
+
 -- =========================================================
 -- Recoil Control (ported from the supplied Infernal.lua algorithm)
 -- Cursor/camera separation, sensitivity learning, axis guards and smooth debt.
@@ -11056,12 +11148,16 @@ local FALLEN_RCS = (function()
         return nil
     end
     local function get_angles_from_matrix(mat)
-        if not mat then return nil end
-        local ok, m3, m6, m9 = pcall(function()
+        if type(mat) ~= "table" or #mat < 9 then return nil end
+        local row_major = FALLEN_MATRIX_IS_ROW_MAJOR()
+        local ok, m_x, m_y, m_z = pcall(function()
+            if row_major then
+                return tonumber(mat[7]), tonumber(mat[8]), tonumber(mat[9])
+            end
             return tonumber(mat[3]), tonumber(mat[6]), tonumber(mat[9])
         end)
-        if not ok or not m3 or not m6 or not m9 then return nil end
-        local fx, fy, fz = -m3, -m6, -m9
+        if not ok or not m_x or not m_y or not m_z then return nil end
+        local fx, fy, fz = -m_x, -m_y, -m_z
         local len = math.sqrt(fx * fx + fy * fy + fz * fz)
         if len < 0.001 then return nil end
         local pitch = math.deg(math.asin(bound(fy / len, -1, 1)))
@@ -11123,13 +11219,20 @@ local FALLEN_RCS = (function()
         local ry = math.rad(y)
         local sp, cp = math.sin(rp), math.cos(rp)
         local sy, cy = math.sin(ry), math.cos(ry)
-        -- LookVector = { cp * sy, sp, -cp * cy }; Col 3 (Back) = -LookVector; Col 1 (Right) = { cy, 0, sy }
+        -- LookVector = { cp * sy, sp, -cp * cy }; Back (-Look) = { -cp * sy, -sp, cp * cy }; Right = { cy, 0, sy }
         local rx, ry_c, rz = cy, 0, sy
         local zx, zy, zz = -cp * sy, -sp, cp * cy
-        -- Col 2 (Up) = cross(Back, Right)
+        -- Up = cross(Back, Right)
         local ux = -sp * sy
         local uy = cp
         local uz = sp * cy
+        if FALLEN_MATRIX_IS_ROW_MAJOR() then
+            return {
+                rx, ry_c, rz,
+                ux, uy, uz,
+                zx, zy, zz,
+            }
+        end
         return {
             rx, ux, zx,
             ry_c, uy, zy,
@@ -11260,14 +11363,14 @@ local FALLEN_RCS = (function()
         if now - st.cal_t < CAL_WINDOW_MS then return end
         if not st.cal_dirty and not st.blind_x and math.abs(st.cal_px) >= CAL_MIN_PX then
             local ratio = st.cal_dx / st.cal_px
-            if ratio > 0.005 and ratio < 1 then
-                st.sens_x = st.sens_x * 0.8 + ratio * 0.2
+            if ratio > 0.005 and ratio < 0.60 then
+                st.sens_x = bound(st.sens_x * 0.8 + ratio * 0.2, 0.01, 0.60)
             end
         end
         if not st.cal_dirty and not st.blind_y and math.abs(st.cal_py) >= CAL_MIN_PX then
             local ratio = st.cal_dy / st.cal_py
-            if ratio < -0.005 and ratio > -1 then
-                st.sens_y = st.sens_y * 0.8 + ratio * 0.2
+            if ratio < -0.005 and ratio > -0.60 then
+                st.sens_y = bound(st.sens_y * 0.8 + ratio * 0.2, -0.60, -0.01)
             end
         end
         st.cal_t = now
@@ -11283,6 +11386,9 @@ local FALLEN_RCS = (function()
     end
     local function glide(p, y, alpha)
         alpha = alpha or SMOOTH
+        if S.rcs_sideways ~= true then
+            st.debt_y = 0
+        end
         local ap, ay = st.debt_p * alpha, st.debt_y * alpha
         st.debt_p, st.debt_y = st.debt_p - ap, st.debt_y - ay
         local tp, ty = bound(p + ap, -89, 89), y + ay
@@ -11400,6 +11506,7 @@ local FALLEN_RCS = (function()
         end
         if S.rcs_sideways ~= true or st.blind_x or manual_x then
             fix_y = 0
+            st.debt_y = 0
         else
             fix_y = -recoil_y * strength
         end
@@ -14091,20 +14198,14 @@ function FALLEN_BT_ORIGIN()
     end
 
     if use_fp_muzzle then
-        local fx = -(tonumber(cam_rot[3]) or 0)
-        local fy = -(tonumber(cam_rot[6]) or 0)
-        local fz = -(tonumber(cam_rot[9]) or 1)
-        local rx = tonumber(cam_rot[1]) or 1
-        local ry = tonumber(cam_rot[4]) or 0
-        local rz = tonumber(cam_rot[7]) or 0
-        local ux = tonumber(cam_rot[2]) or 0
-        local uy = tonumber(cam_rot[5]) or 1
-        local uz = tonumber(cam_rot[8]) or 0
-        return {
-            X = cam_pos.X + fx * 1.4 - ux * 0.25 + rx * 0.25,
-            Y = cam_pos.Y + fy * 1.4 - uy * 0.25 + ry * 0.25,
-            Z = cam_pos.Z + fz * 1.4 - uz * 0.25 + rz * 0.25,
-        }
+        local rx, ry, rz, ux, uy, uz, fx, fy, fz = FALLEN_CAM_BASIS_FROM_ROT(cam_rot)
+        if rx then
+            return {
+                X = cam_pos.X + fx * 1.4 - ux * 0.25 + rx * 0.25,
+                Y = cam_pos.Y + fy * 1.4 - uy * 0.25 + ry * 0.25,
+                Z = cam_pos.Z + fz * 1.4 - uz * 0.25 + rz * 0.25,
+            }
+        end
     end
 
     if head_pos and head_pos.X ~= nil and head_pos.Y ~= nil and head_pos.Z ~= nil then
@@ -14243,25 +14344,28 @@ function FALLEN_BT_CAPTURE_SHOT_VIEW(force)
 
     fov = clamp(fov, math.rad(20), math.rad(150))
 
+    local rx, ry, rz, ux, uy, uz, fx, fy, fz = FALLEN_CAM_BASIS_FROM_ROT(rot)
+    if not rx then
+        return
+    end
+
     local snapshot = {
         time = now,
         px = tonumber(cam_pos.X),
         py = tonumber(cam_pos.Y),
         pz = tonumber(cam_pos.Z),
 
-        -- Rotation matrix columns are the camera world-space local axes.
-        -- Local -Z is camera forward.
-        rx = tonumber(rot[1]),
-        ry = tonumber(rot[4]),
-        rz = tonumber(rot[7]),
+        rx = rx,
+        ry = ry,
+        rz = rz,
 
-        ux = tonumber(rot[2]),
-        uy = tonumber(rot[5]),
-        uz = tonumber(rot[8]),
+        ux = ux,
+        uy = uy,
+        uz = uz,
 
-        fx = -tonumber(rot[3]),
-        fy = -tonumber(rot[6]),
-        fz = -tonumber(rot[9]),
+        fx = fx,
+        fy = fy,
+        fz = fz,
 
         vw = vw,
         vh = vh,
@@ -14660,21 +14764,28 @@ function FALLEN_PLAYER_HIT_POLL(now, active_shot, origin)
                 if active_shot
                     and gun_held
                     and prev_hp ~= nil
-                    and prev_hp - cur_hp >= 1
+                    and prev_hp - cur_hp >= 0.2
                     and cur_hp >= 0
                 then
-                    local pos = p.head_pos or p.position
-                    if pos and pos.X ~= nil and pos.Y ~= nil and pos.Z ~= nil then
-                        local scr = FALLEN_BT_PROJECT(pos)
-                        if scr and scr.X and scr.Y and cx and cy then
-                            local dx = scr.X - cx
-                            local dy = scr.Y - cy
-                            local dsq = dx * dx + dy * dy
-                            if dsq <= max_r * max_r and (best_dist_sq == nil or dsq < best_dist_sq) then
-                                best_dist_sq = dsq
-                                best_hit = { X = pos.X, Y = pos.Y, Z = pos.Z }
+                    local candidate_pos = p.head_pos or p.position
+                    local best_p_dsq = nil
+                    for _, probe_pos in ipairs({ p.head_pos, p.position }) do
+                        if probe_pos and probe_pos.X ~= nil and probe_pos.Y ~= nil and probe_pos.Z ~= nil then
+                            local scr = FALLEN_BT_PROJECT(probe_pos)
+                            if scr and scr.X and scr.Y and cx and cy then
+                                local dx = scr.X - cx
+                                local dy = scr.Y - cy
+                                local dsq = dx * dx + dy * dy
+                                if dsq <= max_r * max_r and (best_p_dsq == nil or dsq < best_p_dsq) then
+                                    best_p_dsq = dsq
+                                    candidate_pos = probe_pos
+                                end
                             end
                         end
+                    end
+                    if best_p_dsq ~= nil and (best_dist_sq == nil or best_p_dsq < best_dist_sq) then
+                        best_dist_sq = best_p_dsq
+                        best_hit = { X = candidate_pos.X, Y = candidate_pos.Y, Z = candidate_pos.Z }
                     end
                 end
             end
@@ -14835,16 +14946,16 @@ function FALLEN_BT_SHOT_TICK()
             if aim and aim.get_camera_rotation then cam_rot = aim.get_camera_rotation() end
         end)
         if cam_pos and cam_pos.X ~= nil and type(cam_rot) == "table" and #cam_rot >= 9 then
-            local fx = -(tonumber(cam_rot[3]) or 0)
-            local fy = -(tonumber(cam_rot[6]) or 0)
-            local fz = -(tonumber(cam_rot[9]) or 1)
-            FALLEN_BT_ADD(origin, {
-                X = cam_pos.X + fx * 180,
-                Y = cam_pos.Y + fy * 180,
-                Z = cam_pos.Z + fz * 180,
-                auto_prediction = false,
-            })
-            A.last_bt_spawn = now
+            local _, _, _, _, _, _, fx, fy, fz = FALLEN_CAM_BASIS_FROM_ROT(cam_rot)
+            if fx then
+                FALLEN_BT_ADD(origin, {
+                    X = cam_pos.X + fx * 180,
+                    Y = cam_pos.Y + fy * 180,
+                    Z = cam_pos.Z + fz * 180,
+                    auto_prediction = false,
+                })
+                A.last_bt_spawn = now
+            end
         end
     end
 end
@@ -14921,6 +15032,40 @@ function FALLEN_BT_REVEALED_POINTS(points, reveal, out)
     return out
 end
 
+function FALLEN_BT_COLLINEAR_BANDS(points, band_count, out)
+    out = out or {}
+    local old_count = #out
+    if type(points) ~= "table" or #points < 2 then
+        for i = 1, old_count do out[i] = nil end
+        return out
+    end
+    if #points > 2 or (band_count or 1) <= 1 then
+        for i = 1, #points do
+            local p = points[i]
+            local o = out[i] or {}
+            out[i] = o
+            o.x, o.y, o.u = p.x, p.y, p.u
+        end
+        for i = #points + 1, old_count do out[i] = nil end
+        return out
+    end
+    local p0 = points[1]
+    local p1 = points[2]
+    local n = math.max(1, math.floor(band_count))
+    local u0 = tonumber(p0.u) or 0
+    local u1 = tonumber(p1.u) or 1
+    for i = 0, n do
+        local t = i / n
+        local o = out[i + 1] or {}
+        out[i + 1] = o
+        o.x = p0.x + (p1.x - p0.x) * t
+        o.y = p0.y + (p1.y - p0.y) * t
+        o.u = u0 + (u1 - u0) * t
+    end
+    for i = n + 2, old_count do out[i] = nil end
+    return out
+end
+
 function FALLEN_BT_DRAW_WATER(
     tr,
     points,
@@ -14930,153 +15075,79 @@ function FALLEN_BT_DRAW_WATER(
 )
     if type(points) ~= "table"
         or #points < 2
+        or type(DrawLine) ~= "function"
     then
         return
     end
 
-    local max_u =
-        clamp(
-            tonumber(reveal) or 0,
-            0,
-            1
-        )
-
+    local max_u = clamp(tonumber(reveal) or 0, 0, 1)
     if max_u <= 0.001 then
         return
     end
 
     tr._revealed_points = tr._revealed_points or {}
-
-    local visible_points =
-        FALLEN_BT_REVEALED_POINTS(
-            points,
-            max_u,
-            tr._revealed_points
-        )
-
+    local visible_points = FALLEN_BT_REVEALED_POINTS(points, max_u, tr._revealed_points)
     if #visible_points < 2 then
         return
     end
 
-    local col = FALLEN_BT_COLOR()
+    tr._band_points = tr._band_points or {}
+    local band_points = FALLEN_BT_COLLINEAR_BANDS(visible_points, 6, tr._band_points)
+    if #band_points < 2 then
+        return
+    end
 
-    -- Our Drawing API cannot rotate/wrap DrawImage along a tracer like a
-    -- Roblox Beam texture, so Water is rendered as a continuous layered line.
-    local core_thick =
-        clamp(
-            1.0 + (tonumber(thick) or 2) * 0.38,
-            1.25,
-            3.4
+    local col = FALLEN_BT_COLOR()
+    local beam_w = clamp((tonumber(thick) or 2) * 1.45, 2.2, 9.5)
+    local p_start = band_points[1]
+    local p_end = band_points[#band_points]
+
+    -- Continuous crisp outer rim (zero joint overlaps when beam is straight).
+    if #visible_points == 2 then
+        DrawLine(
+            p_start.x, p_start.y, p_end.x, p_end.y,
+            col[1], col[2], col[3], alpha * 0.26, beam_w + 2.2
         )
+    end
 
     local previous = nil
+    for i = 1, #band_points do
+        local point = band_points[i]
+        if point and point.x and point.y and point.u then
+            if previous then
+                local normalized = clamp(((previous.u + point.u) * 0.5) / math.max(max_u, 0.0001), 0, 1)
+                local white_mix = clamp(1 - math.abs((normalized - 0.5) * 2), 0, 1) * 0.78
+                local rr = col[1] + (1 - col[1]) * white_mix
+                local gg = col[2] + (1 - col[2]) * white_mix
+                local bb = col[3] + (1 - col[3]) * white_mix
 
-    for i = 1, #visible_points do
-        local point = visible_points[i]
-
-        if point
-            and point.x
-            and point.y
-            and point.u
-        then
-            if previous
-                and type(DrawLine) == "function"
-            then
-                local normalized =
-                    clamp(
-                        (
-                            (previous.u + point.u)
-                            * 0.5
-                        )
-                        / math.max(max_u, 0.0001),
-                        0,
-                        1
+                if #visible_points > 2 then
+                    DrawLine(
+                        previous.x, previous.y, point.x, point.y,
+                        col[1], col[2], col[3], alpha * 0.24, beam_w + 2.0
                     )
-
-                -- Fallen Ultimate Water uses Color -> white -> Color.
-                local white_mix =
-                    clamp(
-                        1
-                        - math.abs(
-                            (normalized - 0.5) * 2
-                        ),
-                        0,
-                        1
-                    )
-
-                local rr =
-                    col[1]
-                    + (1 - col[1]) * white_mix
-
-                local gg =
-                    col[2]
-                    + (1 - col[2]) * white_mix
-
-                local bb =
-                    col[3]
-                    + (1 - col[3]) * white_mix
-
-                -- Wide soft water glow.
+                end
                 DrawLine(
-                    previous.x,
-                    previous.y,
-                    point.x,
-                    point.y,
-                    col[1],
-                    col[2],
-                    col[3],
-                    alpha * 0.10,
-                    core_thick + 6.0
-                )
-
-                -- Secondary translucent body.
-                DrawLine(
-                    previous.x,
-                    previous.y,
-                    point.x,
-                    point.y,
-                    rr,
-                    gg,
-                    bb,
-                    alpha * 0.30,
-                    core_thick + 2.3
-                )
-
-                -- Main continuous beam.
-                DrawLine(
-                    previous.x,
-                    previous.y,
-                    point.x,
-                    point.y,
-                    rr,
-                    gg,
-                    bb,
-                    alpha * 0.92,
-                    core_thick
-                )
-
-                -- Thin bright center to imitate wet/refraction highlight.
-                DrawLine(
-                    previous.x,
-                    previous.y,
-                    point.x,
-                    point.y,
-                    1,
-                    1,
-                    1,
-                    alpha
-                    * (
-                        0.12
-                        + 0.30 * white_mix
-                    ),
-                    math.max(
-                        0.75,
-                        core_thick * 0.34
-                    )
+                    previous.x, previous.y, point.x, point.y,
+                    rr, gg, bb, alpha * 0.96, beam_w
                 )
             end
-
             previous = point
+        end
+    end
+
+    -- Crisp highlight spine.
+    if #visible_points == 2 then
+        DrawLine(
+            p_start.x, p_start.y, p_end.x, p_end.y,
+            1, 1, 1, alpha * 0.62, math.max(1.0, beam_w * 0.36)
+        )
+    else
+        for i = 2, #band_points do
+            local a, b = band_points[i - 1], band_points[i]
+            if a and b then
+                DrawLine(a.x, a.y, b.x, b.y, 1, 1, 1, alpha * 0.55, math.max(1.0, beam_w * 0.36))
+            end
         end
     end
 end
@@ -15096,179 +15167,72 @@ function FALLEN_BT_DRAW_LAVA(
         return
     end
 
-    local max_u =
-        clamp(
-            tonumber(reveal) or 0,
-            0,
-            1
-        )
-
+    local max_u = clamp(tonumber(reveal) or 0, 0, 1)
     if max_u <= 0.001 then
         return
     end
 
-    tr._revealed_points =
-        tr._revealed_points
-        or {}
-
-    local visible_points =
-        FALLEN_BT_REVEALED_POINTS(
-            points,
-            max_u,
-            tr._revealed_points
-        )
-
+    tr._revealed_points = tr._revealed_points or {}
+    local visible_points = FALLEN_BT_REVEALED_POINTS(points, max_u, tr._revealed_points)
     if #visible_points < 2 then
         return
     end
 
-    local core_thick =
-        clamp(
-            0.95
-            + (tonumber(thick) or 2) * 0.34,
-            1.15,
-            3.15
+    tr._band_points = tr._band_points or {}
+    local band_points = FALLEN_BT_COLLINEAR_BANDS(visible_points, 6, tr._band_points)
+    if #band_points < 2 then
+        return
+    end
+
+    local beam_w = clamp((tonumber(thick) or 2) * 1.45, 2.2, 9.5)
+    local p_start = band_points[1]
+    local p_end = band_points[#band_points]
+
+    if #visible_points == 2 then
+        DrawLine(
+            p_start.x, p_start.y, p_end.x, p_end.y,
+            1.0, 0.48, 0.04, alpha * 0.28, beam_w + 2.2
         )
+    end
 
-    local prev_x = nil
-    local prev_y = nil
-    local prev_u = nil
-
-    for i = 1, #visible_points do
-        local point = visible_points[i]
-
-        if point
-            and point.x
-            and point.y
-            and point.u
-        then
-            local cur_x = point.x
-            local cur_y = point.y
-            local cur_u = point.u
-
+    local prev_x, prev_y, prev_u = nil, nil, nil
+    for i = 1, #band_points do
+        local point = band_points[i]
+        if point and point.x and point.y and point.u then
+            local cur_x, cur_y, cur_u = point.x, point.y, point.u
             if prev_x ~= nil then
-                local normalized =
-                    clamp(
-                        (
-                            (prev_u + cur_u)
-                            * 0.5
-                        )
-                        / math.max(max_u, 0.0001),
-                        0,
-                        1
-                    )
-
-                local center_mix =
-                    clamp(
-                        1
-                        - math.abs(
-                            (normalized - 0.5) * 2
-                        ),
-                        0,
-                        1
-                    )
-
-                -- yellow -> orange -> yellow
+                local normalized = clamp(((prev_u + cur_u) * 0.5) / math.max(max_u, 0.0001), 0, 1)
+                local center_mix = clamp(1 - math.abs((normalized - 0.5) * 2), 0, 1)
                 local rr = 1.0
-                local gg =
-                    0.90
-                    + (0.30 - 0.90) * center_mix
+                local gg = 0.88 + (0.34 - 0.88) * center_mix
+                local bb = 0.06 + (0.02 - 0.06) * center_mix
 
-                local bb =
-                    0.06
-                    + (0.015 - 0.06) * center_mix
-
-                for g = 5, 1, -1 do
-                    local gt = g / 5
-
-                    local glow_width =
-                        core_thick
-                        + 1.0
-                        + g * 1.45
-
-                    local glow_alpha =
-                        alpha
-                        * (
-                            0.09
-                            + (1 - gt) * 0.11
-                        )
-
+                if #visible_points > 2 then
                     DrawLine(
-                        prev_x,
-                        prev_y,
-                        cur_x,
-                        cur_y,
-                        rr,
-                        gg,
-                        bb,
-                        glow_alpha,
-                        glow_width
+                        prev_x, prev_y, cur_x, cur_y,
+                        1.0, 0.48, 0.04, alpha * 0.26, beam_w + 2.0
                     )
                 end
-
                 DrawLine(
-                    prev_x,
-                    prev_y,
-                    cur_x,
-                    cur_y,
-                    rr,
-                    gg,
-                    bb,
-                    alpha * 0.10,
-                    core_thick + 8.5
-                )
-
-                DrawLine(
-                    prev_x,
-                    prev_y,
-                    cur_x,
-                    cur_y,
-                    rr,
-                    gg,
-                    bb,
-                    alpha * 0.16,
-                    core_thick + 5.2
-                )
-
-                DrawLine(
-                    prev_x,
-                    prev_y,
-                    cur_x,
-                    cur_y,
-                    rr,
-                    gg,
-                    bb,
-                    alpha * 0.98,
-                    core_thick
-                )
-
-                local hg =
-                    0.96
-                    - 0.30 * center_mix
-
-                local hb =
-                    0.34
-                    - 0.23 * center_mix
-
-                DrawLine(
-                    prev_x,
-                    prev_y,
-                    cur_x,
-                    cur_y,
-                    1.0,
-                    hg,
-                    hb,
-                    alpha * 0.72,
-                    math.max(
-                        0.75,
-                        core_thick * 0.40
-                    )
+                    prev_x, prev_y, cur_x, cur_y,
+                    rr, gg, bb, alpha * 0.96, beam_w
                 )
             end
+            prev_x, prev_y, prev_u = cur_x, cur_y, cur_u
+        end
+    end
 
-            prev_x = cur_x
-            prev_y = cur_y
-            prev_u = cur_u
+    if #visible_points == 2 then
+        DrawLine(
+            p_start.x, p_start.y, p_end.x, p_end.y,
+            1.0, 0.84, 0.28, alpha * 0.72, math.max(1.0, beam_w * 0.38)
+        )
+    else
+        for i = 2, #band_points do
+            local a, b = band_points[i - 1], band_points[i]
+            if a and b then
+                DrawLine(a.x, a.y, b.x, b.y, 1.0, 0.84, 0.28, alpha * 0.65, math.max(1.0, beam_w * 0.38))
+            end
         end
     end
 end
@@ -15358,173 +15322,154 @@ function FALLEN_BT_DRAW_PATH(
         return
     end
 
-    local style =
-        FALLEN_BT_STYLE_INDEX()
+    local style = FALLEN_BT_STYLE_INDEX()
 
     if style == 3 then
-        FALLEN_BT_DRAW_WATER(
-            tr,
-            points,
-            reveal,
-            alpha,
-            thick
-        )
+        FALLEN_BT_DRAW_WATER(tr, points, reveal, alpha, thick)
         return
-
     elseif style == 4 then
-        FALLEN_BT_DRAW_LAVA(
-            tr,
-            points,
-            reveal,
-            alpha,
-            thick
-        )
+        FALLEN_BT_DRAW_LAVA(tr, points, reveal, alpha, thick)
         return
     end
 
-    local max_u =
-        clamp(
-            reveal,
-            0,
-            1
-        )
-
-    tr._revealed_points =
-        tr._revealed_points
-        or {}
-
-    local visible_points =
-        FALLEN_BT_REVEALED_POINTS(
-            points,
-            max_u,
-            tr._revealed_points
-        )
-
+    local max_u = clamp(reveal, 0, 1)
+    tr._revealed_points = tr._revealed_points or {}
+    local visible_points = FALLEN_BT_REVEALED_POINTS(points, max_u, tr._revealed_points)
     if #visible_points < 2 then
         return
     end
 
+    local beam_w = clamp((tonumber(thick) or 2) * 1.45, 2.2, 9.5)
     local now = tick()
     local seed = tr.seed or 1
-    local col =
-        style ~= 2
-        and FALLEN_BT_COLOR()
-        or nil
+    local col = style ~= 2 and FALLEN_BT_COLOR() or nil
 
-    local prev_x = nil
-    local prev_y = nil
-    local prev_u = nil
+    if style == 2 then
+        tr._band_points = tr._band_points or {}
+        local band_points = FALLEN_BT_COLLINEAR_BANDS(visible_points, 8, tr._band_points)
+        if #band_points < 2 then return end
 
+        local p_start = band_points[1]
+        local p_end = band_points[#band_points]
+        local outer_hue = ((now * 0.14 + (seed % 97) / 97) % 1)
+        local o_r, o_g, o_b = hsv_to_rgb(outer_hue, 0.85, 1)
+        if #visible_points == 2 then
+            DrawLine(p_start.x, p_start.y, p_end.x, p_end.y, o_r, o_g, o_b, alpha * 0.24, beam_w + 2.2)
+        end
+
+        local prev_x, prev_y, prev_u = nil, nil, nil
+        for i = 1, #band_points do
+            local point = band_points[i]
+            if point and point.x and point.y and point.u then
+                local px, py, pu = point.x, point.y, point.u
+                if prev_x ~= nil then
+                    local mid_u = (prev_u + pu) * 0.5
+                    local hue = (now * 0.16 + mid_u * 0.90 + (seed % 97) / 97) % 1
+                    local rr, gg, bb = hsv_to_rgb(hue, 0.88, 1)
+                    if #visible_points > 2 then
+                        DrawLine(prev_x, prev_y, px, py, rr, gg, bb, alpha * 0.24, beam_w + 2.0)
+                    end
+                    DrawLine(prev_x, prev_y, px, py, rr, gg, bb, alpha * 0.96, beam_w)
+                end
+                prev_x, prev_y, prev_u = px, py, pu
+            end
+        end
+
+        if #visible_points == 2 then
+            DrawLine(p_start.x, p_start.y, p_end.x, p_end.y, 1, 1, 1, alpha * 0.58, math.max(1.0, beam_w * 0.36))
+        else
+            for i = 2, #band_points do
+                local a, b = band_points[i - 1], band_points[i]
+                if a and b then
+                    DrawLine(a.x, a.y, b.x, b.y, 1, 1, 1, alpha * 0.52, math.max(1.0, beam_w * 0.36))
+                end
+            end
+        end
+        return
+    end
+
+    local prev_x, prev_y = nil, nil
     for i = 1, #visible_points do
-        local point =
-            visible_points[i]
-
-        if point
-            and point.x
-            and point.y
-            and point.u
-        then
-            local px = point.x
-            local py = point.y
-            local pu = point.u
-
-            if style == 1 then
-                local nx_from_x =
-                    prev_x
-                    or px
-
-                local nx_from_y =
-                    prev_y
-                    or py
-
-                local dx =
-                    px - nx_from_x
-
-                local dy =
-                    py - nx_from_y
-
-                local len =
-                    math.sqrt(
-                        dx * dx
-                        + dy * dy
-                    )
-
-                if len > 0.01 then
-                    local nx =
-                        -dy / len
-
-                    local ny =
-                        dx / len
-
-                    local offset =
-                        math.sin(
-                            pu * 54
-                            + seed * 0.017
-                            + now * 4
-                        )
-                        * 2.25
-
-                    px =
-                        px
-                        + nx * offset
-
-                    py =
-                        py
-                        + ny * offset
-                end
-            end
-
+        local point = visible_points[i]
+        if point and point.x and point.y and point.u then
+            local px, py = point.x, point.y
             if prev_x ~= nil then
-                if style == 2 then
-                    local hue =
-                        (
-                            now * 0.20
-                            + pu * 0.92
-                            + (seed % 97) / 97
-                        )
-                        % 1
-
-                    local rr, gg, bb =
-                        hsv_to_rgb(
-                            hue,
-                            0.88,
-                            1
-                        )
-
-                    DrawLine(prev_x, prev_y, px, py,
-                        rr, gg, bb, alpha * 0.12, thick + 14)
-                    DrawLine(prev_x, prev_y, px, py,
-                        rr, gg, bb, alpha * 0.32, thick + 7)
-                    DrawLine(prev_x, prev_y, px, py,
-                        rr, gg, bb, alpha * 0.96, thick + 1.5)
-                    DrawLine(prev_x, prev_y, px, py,
-                        1, 1, 1, alpha * 0.24, 1)
-
-                elseif style == 1 then
-                    DrawLine(prev_x, prev_y, px, py,
-                        col[1], col[2], col[3], alpha * 0.15, thick + 5)
-                    DrawLine(prev_x, prev_y, px, py,
-                        col[1], col[2], col[3], alpha * 0.36, thick + 2)
-                    DrawLine(prev_x, prev_y, px, py,
-                        col[1], col[2], col[3], alpha * 0.92, thick)
-                    DrawLine(prev_x, prev_y, px, py,
-                        1, 1, 1, alpha * 0.44, 1)
-
+                if style == 1 then
+                    local bolt_w = clamp(beam_w * 0.82, 1.8, 7.2)
+                    DrawLine(prev_x, prev_y, px, py, col[1], col[2], col[3], alpha * 0.26, bolt_w + 2.0)
+                    DrawLine(prev_x, prev_y, px, py, col[1], col[2], col[3], alpha * 0.96, bolt_w)
+                    DrawLine(prev_x, prev_y, px, py, 1, 1, 1, alpha * 0.72, math.max(1.0, bolt_w * 0.38))
                 else
-                    DrawLine(prev_x, prev_y, px, py,
-                        col[1], col[2], col[3], alpha * 0.14, thick + 8)
-                    DrawLine(prev_x, prev_y, px, py,
-                        col[1], col[2], col[3], alpha * 0.68, thick + 2.5)
-                    DrawLine(prev_x, prev_y, px, py,
-                        1, 1, 1, alpha * 0.72, math.max(1, thick * 0.85))
+                    local core_r = col[1] + (1 - col[1]) * 0.72
+                    local core_g = col[2] + (1 - col[2]) * 0.72
+                    local core_b = col[3] + (1 - col[3]) * 0.72
+                    DrawLine(prev_x, prev_y, px, py, col[1], col[2], col[3], alpha * 0.28, beam_w + 2.2)
+                    DrawLine(prev_x, prev_y, px, py, col[1], col[2], col[3], alpha * 0.96, beam_w)
+                    DrawLine(prev_x, prev_y, px, py, core_r, core_g, core_b, alpha * 0.76, math.max(1.0, beam_w * 0.40))
                 end
             end
-
-            prev_x = px
-            prev_y = py
-            prev_u = pu
+            prev_x, prev_y = px, py
         end
     end
+end
+
+function FALLEN_BT_CAMERA_CLIP_INFO()
+    local cam_pos, cam_rot = nil, nil
+    pcall(function()
+        if aim and type(aim.get_camera_position) == "function" then
+            cam_pos = aim.get_camera_position()
+        end
+        if aim and type(aim.get_camera_rotation) == "function" then
+            cam_rot = aim.get_camera_rotation()
+        end
+    end)
+    if (not cam_pos or type(cam_rot) ~= "table" or #cam_rot < 9) and rbx and type(rbx.camera) == "function" then
+        pcall(function()
+            local cam = rbx.camera()
+            if cam then
+                if not cam_pos then cam_pos = cam:camera_pos() end
+                if type(cam_rot) ~= "table" or #cam_rot < 9 then cam_rot = cam:camera_rotation() end
+            end
+        end)
+    end
+    if not cam_pos or cam_pos.X == nil or type(cam_rot) ~= "table" or #cam_rot < 9 then
+        return nil
+    end
+    local _, _, _, _, _, _, fx, fy, fz = FALLEN_CAM_BASIS_FROM_ROT(cam_rot)
+    if not fx then
+        return nil
+    end
+    return tonumber(cam_pos.X), tonumber(cam_pos.Y), tonumber(cam_pos.Z), fx, fy, fz
+end
+
+function FALLEN_BT_CLIP_SEGMENT(ax, ay, az, au, bx, by, bz, bu, cx, cy, cz, fx, fy, fz)
+    if cx == nil then
+        return ax, ay, az, au, bx, by, bz, bu
+    end
+    local near_z = 0.28
+    local da = (ax - cx) * fx + (ay - cy) * fy + (az - cz) * fz
+    local db = (bx - cx) * fx + (by - cy) * fy + (bz - cz) * fz
+    if da < near_z and db < near_z then
+        return nil
+    end
+    if da < near_z then
+        local denom = db - da
+        if math.abs(denom) < 1e-6 then return nil end
+        local t = clamp((near_z - da) / denom, 0, 1)
+        ax = ax + (bx - ax) * t
+        ay = ay + (by - ay) * t
+        az = az + (bz - az) * t
+        au = au + (bu - au) * t
+    elseif db < near_z then
+        local denom = db - da
+        if math.abs(denom) < 1e-6 then return nil end
+        local t = clamp((near_z - da) / denom, 0, 1)
+        bx = ax + (bx - ax) * t
+        by = ay + (by - ay) * t
+        bz = az + (bz - az) * t
+        bu = au + (bu - au) * t
+    end
+    return ax, ay, az, au, bx, by, bz, bu
 end
 
 function FALLEN_BT_WORLD_PATH(tr)
@@ -15532,14 +15477,20 @@ function FALLEN_BT_WORLD_PATH(tr)
 
     local style = FALLEN_BT_STYLE_INDEX()
     local anim = FALLEN_BT_ANIMATION_NAME()
-    local want_steps = 2
+    local want_steps = 1
     if tr.auto_prediction == true and (tonumber(tr.prediction_time) or 0) > 0.0001 then
         want_steps = 12
-    elseif style ~= 0 or anim ~= "None" then
+    elseif style == 1 then
+        want_steps = 9
+    elseif anim ~= "None" then
         want_steps = 8
     end
 
-    if type(tr._world_points) == "table" and tr._world_steps == want_steps then
+    if type(tr._world_points) == "table"
+        and tr._world_steps == want_steps
+        and tr._world_style == style
+        and tr._world_anim == anim
+    then
         return tr._world_points
     end
 
@@ -15566,6 +15517,48 @@ function FALLEN_BT_WORLD_PATH(tr)
                 u = u,
             }
         end
+    elseif style == 1 then
+        -- Static 3D world-space zig-zag locked by seed so lightning never vibrates per frame.
+        local dx = tr.tx - tr.ox
+        local dy = tr.ty - tr.oy
+        local dz = tr.tz - tr.oz
+        local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+        local s1x, s1y, s1z = 1, 0, 0
+        local s2x, s2y, s2z = 0, 1, 0
+        if dist > 0.05 then
+            local fx, fy, fz = dx / dist, dy / dist, dz / dist
+            local rx, ry, rz = 0, 1, 0
+            if math.abs(fy) > 0.90 then
+                rx, ry, rz = 1, 0, 0
+            end
+            local cx = fy * rz - fz * ry
+            local cy = fz * rx - fx * rz
+            local cz = fx * ry - fy * rx
+            local clen = math.sqrt(cx * cx + cy * cy + cz * cz)
+            if clen > 0.001 then
+                s1x, s1y, s1z = cx / clen, cy / clen, cz / clen
+                s2x = fy * s1z - fz * s1y
+                s2y = fz * s1x - fx * s1z
+                s2z = fx * s1y - fy * s1x
+            end
+        end
+        local seed = tonumber(tr.seed) or 1
+        local max_amp = math.min(0.45, dist * 0.025)
+        for i = 0, want_steps do
+            local u = i / want_steps
+            local wx = tr.ox + dx * u
+            local wy = tr.oy + dy * u
+            local wz = tr.oz + dz * u
+            if i > 0 and i < want_steps and max_amp > 0.005 then
+                local env = math.sin(u * math.pi) * max_amp
+                local j1 = math.sin(u * 29 + seed * 0.13) * env
+                local j2 = math.cos(u * 41 + seed * 0.07) * env * 0.55
+                wx = wx + s1x * j1 + s2x * j2
+                wy = wy + s1y * j1 + s2y * j2
+                wz = wz + s1z * j1 + s2z * j2
+            end
+            out[#out + 1] = { X = wx, Y = wy, Z = wz, u = u }
+        end
     else
         for i = 0, want_steps do
             local u = i / want_steps
@@ -15579,26 +15572,92 @@ function FALLEN_BT_WORLD_PATH(tr)
     end
 
     tr._world_steps = want_steps
+    tr._world_style = style
+    tr._world_anim = anim
     tr._world_points = out
     return out
 end
 
-function FALLEN_BT_PROJECT_CACHED_PATH(tr)
+function FALLEN_BT_PROJECT_CACHED_PATH(tr, reveal)
     local world_points = FALLEN_BT_WORLD_PATH(tr)
     tr._screen_points = tr._screen_points or {}
     local out = tr._screen_points
     local old_count = #out
     local count = 0
 
-    for i = 1, #world_points do
-        local world = world_points[i]
-        local screen = FALLEN_BT_PROJECT(world)
-        if screen then
-            count = count + 1
-            local o = out[count] or {}
-            out[count] = o
-            o.x, o.y, o.u = screen.X, screen.Y, world.u
-            o.wx, o.wy, o.wz = world.X, world.Y, world.Z
+    if #world_points < 2 then
+        for i = 1, old_count do out[i] = nil end
+        return out
+    end
+
+    local cx, cy, cz, fx, fy, fz = FALLEN_BT_CAMERA_CLIP_INFO()
+    local max_u = reveal ~= nil and clamp(tonumber(reveal) or 1, 0.001, 1) or 1
+
+    if #world_points == 2 then
+        local w0, w1 = world_points[1], world_points[2]
+        local ex = w0.X + (w1.X - w0.X) * max_u
+        local ey = w0.Y + (w1.Y - w0.Y) * max_u
+        local ez = w0.Z + (w1.Z - w0.Z) * max_u
+        local ax, ay, az, au, bx, by, bz, bu = FALLEN_BT_CLIP_SEGMENT(
+            w0.X, w0.Y, w0.Z, 0,
+            ex, ey, ez, max_u,
+            cx, cy, cz, fx, fy, fz
+        )
+        if ax then
+            local s0 = FALLEN_BT_PROJECT(FALLEN_MAKE_VEC3(ax, ay, az))
+            local s1 = FALLEN_BT_PROJECT(FALLEN_MAKE_VEC3(bx, by, bz))
+            if s0 and s1 then
+                count = 2
+                out[1] = out[1] or {}
+                out[1].x, out[1].y, out[1].u = s0.X, s0.Y, au
+                out[1].wx, out[1].wy, out[1].wz = ax, ay, az
+                out[2] = out[2] or {}
+                out[2].x, out[2].y, out[2].u = s1.X, s1.Y, bu
+                out[2].wx, out[2].wy, out[2].wz = bx, by, bz
+            end
+        end
+        for i = count + 1, old_count do out[i] = nil end
+        return out
+    end
+
+    for i = 1, #world_points - 1 do
+        local w0 = world_points[i]
+        local w1 = world_points[i + 1]
+        if w0.u <= max_u + 0.000001 then
+            local u1 = w1.u
+            local x1, y1, z1 = w1.X, w1.Y, w1.Z
+            if u1 > max_u and (u1 - w0.u) > 0.000001 then
+                local frac = clamp((max_u - w0.u) / (u1 - w0.u), 0, 1)
+                x1 = w0.X + (w1.X - w0.X) * frac
+                y1 = w0.Y + (w1.Y - w0.Y) * frac
+                z1 = w0.Z + (w1.Z - w0.Z) * frac
+                u1 = max_u
+            end
+            local ax, ay, az, au, bx, by, bz, bu = FALLEN_BT_CLIP_SEGMENT(
+                w0.X, w0.Y, w0.Z, w0.u,
+                x1, y1, z1, u1,
+                cx, cy, cz, fx, fy, fz
+            )
+            if ax then
+                if count == 0 then
+                    local s0 = FALLEN_BT_PROJECT(FALLEN_MAKE_VEC3(ax, ay, az))
+                    if s0 then
+                        count = count + 1
+                        local o = out[count] or {}
+                        out[count] = o
+                        o.x, o.y, o.u = s0.X, s0.Y, au
+                        o.wx, o.wy, o.wz = ax, ay, az
+                    end
+                end
+                local s1 = FALLEN_BT_PROJECT(FALLEN_MAKE_VEC3(bx, by, bz))
+                if s1 then
+                    count = count + 1
+                    local o = out[count] or {}
+                    out[count] = o
+                    o.x, o.y, o.u = s1.X, s1.Y, bu
+                    o.wx, o.wy, o.wz = bx, by, bz
+                end
+            end
         end
     end
 
@@ -15621,8 +15680,6 @@ function FALLEN_BT_DRAW_ONE(tr, age, life)
             1
         )
 
-    -- Smooth continuous reveal. Exact endpoint interpolation above prevents
-    -- the tracer tip from advancing sample-by-sample.
     local reveal =
         reveal_raw
         * reveal_raw
@@ -15651,7 +15708,8 @@ function FALLEN_BT_DRAW_ONE(tr, age, life)
 
     local points =
         FALLEN_BT_PROJECT_CACHED_PATH(
-            tr
+            tr,
+            reveal
         )
 
     points =
@@ -15741,10 +15799,10 @@ function FALLEN_BT_TEST_CAMERA_BASIS()
     if aim and type(aim.get_camera_rotation) == "function" then
         local ok, rot = pcall(aim.get_camera_rotation)
         if ok and type(rot) == "table" then
-            fx, fy, fz = FALLEN_BT_TEST_NORM(-(tonumber(rot[7]) or 0), -(tonumber(rot[8]) or 0), -(tonumber(rot[9]) or 1), 0, 0, -1)
-            rx, ry, rz = FALLEN_BT_TEST_NORM(tonumber(rot[1]) or 1, tonumber(rot[2]) or 0, tonumber(rot[3]) or 0, 1, 0, 0)
-            ux, uy, uz = FALLEN_BT_TEST_NORM(tonumber(rot[4]) or 0, tonumber(rot[5]) or 1, tonumber(rot[6]) or 0, 0, 1, 0)
-            return fx, fy, fz, rx, ry, rz, ux, uy, uz
+            local brx, bry, brz, bux, buy, buz, bfx, bfy, bfz = FALLEN_CAM_BASIS_FROM_ROT(rot)
+            if brx then
+                return bfx, bfy, bfz, brx, bry, brz, bux, buy, buz
+            end
         end
     end
 
@@ -15753,9 +15811,10 @@ function FALLEN_BT_TEST_CAMERA_BASIS()
         if ok_cam and cam then
             local ok_rot, rot = pcall(function() return cam:camera_rotation() end)
             if ok_rot and type(rot) == "table" then
-                fx, fy, fz = FALLEN_BT_TEST_NORM(-(tonumber(rot[7]) or 0), -(tonumber(rot[8]) or 0), -(tonumber(rot[9]) or 1), 0, 0, -1)
-                rx, ry, rz = FALLEN_BT_TEST_NORM(tonumber(rot[1]) or 1, tonumber(rot[2]) or 0, tonumber(rot[3]) or 0, 1, 0, 0)
-                ux, uy, uz = FALLEN_BT_TEST_NORM(tonumber(rot[4]) or 0, tonumber(rot[5]) or 1, tonumber(rot[6]) or 0, 0, 1, 0)
+                local brx, bry, brz, bux, buy, buz, bfx, bfy, bfz = FALLEN_CAM_BASIS_FROM_ROT(rot)
+                if brx then
+                    return bfx, bfy, bfz, brx, bry, brz, bux, buy, buz
+                end
             end
         end
     end
@@ -15804,81 +15863,25 @@ function FALLEN_BT_TEST_DRAW_LINE_BASE(points, rr, gg, bb, alpha, thick)
 end
 
 function FALLEN_BT_TEST_DRAW_IMAGE_SEGMENT(handle, p0, p1, h, alpha, rr, gg, bb, u0, v0, u1, v1, extra_w)
-    if not p0 or not p1 then
+    if not p0 or not p1 or type(DrawLine) ~= "function" then
         return
     end
-
-    local dx = p1.x - p0.x
-    local dy = p1.y - p0.y
-    local len = math.sqrt(dx * dx + dy * dy)
-    if len < 0.01 then
-        return
-    end
-
-    local cx = (p0.x + p1.x) * 0.5
-    local cy = (p0.y + p1.y) * 0.5
-    local w = len + (extra_w or 0)
-
-    FALLEN_BT_TEST_IMAGE_DRAW(
-        handle,
-        cx - w * 0.5,
-        cy - h * 0.5,
-        w,
-        h,
-        alpha,
-        math.max(2, h * 0.28),
-        u0,
-        v0,
-        u1,
-        v1,
-        rr,
-        gg,
-        bb
-    )
+    local w = clamp((tonumber(h) or 4) * 0.45, 1.5, 8.0)
+    DrawLine(p0.x, p0.y, p1.x, p1.y, rr or 1, gg or 1, bb or 1, alpha or 1, w)
 end
 
 function FALLEN_BT_TEST_DRAW_PATH_IMAGES(handle, points, rr, gg, bb, alpha, band_h, glow_h, dense_step)
-    if type(points) ~= "table" or #points < 2 then
+    if type(points) ~= "table" or #points < 2 or type(DrawLine) ~= "function" then
         return
     end
 
-    local step = math.max(1, math.floor(dense_step or 1))
-
-    for i = 2, #points, step do
+    local outer_w = clamp((tonumber(glow_h) or 14) * 0.36, 2.5, 9.0)
+    local inner_w = clamp((tonumber(band_h) or 8) * 0.42, 1.5, 6.0)
+    for i = 2, #points do
         local p0 = points[i - 1]
         local p1 = points[i]
-
-        FALLEN_BT_TEST_DRAW_IMAGE_SEGMENT(
-            handle,
-            p0,
-            p1,
-            glow_h,
-            alpha * 0.20,
-            rr,
-            gg,
-            bb,
-            0.08,
-            0.18,
-            0.92,
-            0.82,
-            10
-        )
-
-        FALLEN_BT_TEST_DRAW_IMAGE_SEGMENT(
-            handle,
-            p0,
-            p1,
-            band_h,
-            alpha,
-            1,
-            1,
-            1,
-            0.12,
-            0.26,
-            0.88,
-            0.74,
-            6
-        )
+        DrawLine(p0.x, p0.y, p1.x, p1.y, rr, gg, bb, (alpha or 1) * 0.28, outer_w)
+        DrawLine(p0.x, p0.y, p1.x, p1.y, 1, 1, 1, alpha or 1, inner_w)
     end
 end
 
@@ -15904,8 +15907,8 @@ function FALLEN_BT_TEST_MODE_DRAW(handle, mode, points, col, alpha)
         FALLEN_BT_TEST_DRAW_PATH_IMAGES(handle, points, rr, gg, bb, alpha * 0.70, 8, 14, 1)
 
         local tip = points[#points]
-        if tip then
-            FALLEN_BT_TEST_IMAGE_DRAW(handle, tip.x - 15, tip.y - 15, 30, 30, alpha, 7, nil, nil, nil, nil, 1, 1, 1)
+        if tip and type(DrawBoxFilled) == "function" then
+            DrawBoxFilled(tip.x - 4, tip.y - 4, tip.x + 4, tip.y + 4, 1, 1, 1, alpha)
         end
         return
     end
@@ -15949,13 +15952,14 @@ function FALLEN_BT_TEST_MODE_DRAW(handle, mode, points, col, alpha)
     FALLEN_BT_TEST_DRAW_LINE_BASE(points, rr, gg, bb, alpha * 0.92, 2.6)
 
     local tail_count = math.min(5, #points)
-    for i = #points - tail_count + 1, #points do
-        local p = points[i]
-        if p then
-            local t = (#points == 1) and 1 or (i - (#points - tail_count)) / math.max(1, tail_count)
-            local size = 10 + 18 * t
-            FALLEN_BT_TEST_IMAGE_DRAW(handle, p.x - (size + 8) * 0.5, p.y - (size + 8) * 0.5, size + 8, size + 8, alpha * 0.15 * t, 6, nil, nil, nil, nil, rr, gg, bb)
-            FALLEN_BT_TEST_IMAGE_DRAW(handle, p.x - size * 0.5, p.y - size * 0.5, size, size, alpha * (0.45 + 0.55 * t), 5, nil, nil, nil, nil, 1, 1, 1)
+    if type(DrawBoxFilled) == "function" then
+        for i = #points - tail_count + 1, #points do
+            local p = points[i]
+            if p then
+                local t = (#points == 1) and 1 or (i - (#points - tail_count)) / math.max(1, tail_count)
+                local size = 3 + 5 * t
+                DrawBoxFilled(p.x - size * 0.5, p.y - size * 0.5, p.x + size * 0.5, p.y + size * 0.5, 1, 1, 1, alpha * (0.45 + 0.55 * t))
+            end
         end
     end
 end
@@ -15965,10 +15969,7 @@ function FALLEN_BT_TEST_DRAW()
         return
     end
 
-    local handle = FALLEN_BT_TEST_IMAGE_GET()
-    if not handle then
-        return
-    end
+    local handle = nil
 
     local ox, oy, oz = FALLEN_BT_TEST_LOCAL_POS()
     if not ox then
@@ -16718,20 +16719,25 @@ function FALLEN_HITFX_CAPTURE_SHOT_VIEW(force)
 
     fov = clamp(fov, math.rad(20), math.rad(150))
 
+    local rx, ry, rz, ux, uy, uz, fx, fy, fz = FALLEN_CAM_BASIS_FROM_ROT(rot)
+    if not rx then
+        return
+    end
+
     local snapshot = {
         time = now,
         px = tonumber(cam_pos.X),
         py = tonumber(cam_pos.Y),
         pz = tonumber(cam_pos.Z),
-        rx = tonumber(rot[1]),
-        ry = tonumber(rot[4]),
-        rz = tonumber(rot[7]),
-        ux = tonumber(rot[2]),
-        uy = tonumber(rot[5]),
-        uz = tonumber(rot[8]),
-        fx = -tonumber(rot[3]),
-        fy = -tonumber(rot[6]),
-        fz = -tonumber(rot[9]),
+        rx = rx,
+        ry = ry,
+        rz = rz,
+        ux = ux,
+        uy = uy,
+        uz = uz,
+        fx = fx,
+        fy = fy,
+        fz = fz,
         vw = vw,
         vh = vh,
         cx = tonumber(cx),
@@ -18555,7 +18561,12 @@ function FALLEN_ARMOR_WEAPON_NAME(target)
             end
         end
 
-        local methods = { "get_tool", "get_equipped_tool" }
+        local methods = {
+            "get_tool",
+            "get_equipped_tool",
+            "get_held_tool",
+            "get_current_tool",
+        }
         for _, method in ipairs(methods) do
             local ok, mtool = pcall(function()
                 if char[method] then return char[method](char) end
@@ -18565,6 +18576,24 @@ function FALLEN_ARMOR_WEAPON_NAME(target)
                 if FALLEN_ARMOR_IS_WEAPON_NAME(name) then
                     A.armor_weapon_cache[pkey] = { t = now, w = name }
                     return name
+                end
+            end
+        end
+
+        local ok_children, children = pcall(function()
+            return char:get_children()
+        end)
+        if ok_children and type(children) == "table" then
+            for _, child in ipairs(children) do
+                local name = FALLEN_ARMOR_CLEAN_TOOL_NAME(FALLEN_ARMOR_SAFE_NAME(child))
+                if name and not (FAP_BODY_NAMES and FAP_BODY_NAMES[name]) and FALLEN_ARMOR_IS_WEAPON_NAME(name) then
+                    local ok_class, class = pcall(function()
+                        return child:get_class()
+                    end)
+                    if (ok_class and (class == "Tool" or class == "Model")) or FALLEN_WEAPON_ITEMS[name] then
+                        A.armor_weapon_cache[pkey] = { t = now, w = name }
+                        return name
+                    end
                 end
             end
         end
@@ -19351,7 +19380,7 @@ function FALLEN_ARMOR_SMOOTH_SCREEN(p, target_x, target_y)
 
     local smooth =
         clamp(
-            tonumber(S.armor_esp_smooth) or 18,
+            tonumber(S.armor_esp_smooth) or 0,
             0,
             50
         )
@@ -19420,11 +19449,10 @@ function FALLEN_ARMOR_CLOSEST()
         return nil
     end
 
-    local cross =
-        crosshair_pos()
-
-    if not cross then
-        return nil
+    local cross = type(crosshair_pos) == "function" and crosshair_pos() or nil
+    if not cross or cross.X == nil or cross.Y == nil or (cross.X == 0 and cross.Y == 0) then
+        local sw, sh = screen_size()
+        cross = { X = sw * 0.5, Y = sh * 0.5 }
     end
 
     local best = nil
@@ -22117,6 +22145,7 @@ local function world_refresh_cache(force)
                     drop_entries[#drop_entries + 1] = {
                         inst = model,
                         name = item_name,
+                        transient = true,
                     }
                 end
             end
@@ -22153,6 +22182,7 @@ local function world_refresh_cache(force)
             body_bag_entries[#body_bag_entries + 1] = {
                 inst = inst,
                 name = name or "Body Bag",
+                transient = true,
             }
         end
 
@@ -22802,10 +22832,12 @@ function FALLEN_WORLD_GET_ENTRY_POS(entry)
     end
 
     WORLD_ESP.pos_cache = WORLD_ESP.pos_cache or {}
-    local cached = key and WORLD_ESP.pos_cache[key]
-    if cached then
-        entry.cached_pos = cached
-        return cached
+    if not entry.transient then
+        local cached = key and WORLD_ESP.pos_cache[key]
+        if cached then
+            entry.cached_pos = cached
+            return cached
+        end
     end
 
     if (WORLD_ESP.pos_budget or 0) <= 0 then
@@ -22818,9 +22850,16 @@ function FALLEN_WORLD_GET_ENTRY_POS(entry)
     end
 
     local pos = world_part_pos(entry.inst, 0)
-    if pos and key then
+    if pos and not entry.transient and key then
+        WORLD_ESP.pos_cache_count = (WORLD_ESP.pos_cache_count or 0) + 1
+        if WORLD_ESP.pos_cache_count > 1600 then
+            WORLD_ESP.pos_cache = {}
+            WORLD_ESP.pos_cache_count = 1
+        end
         entry.cached_pos = pos
         WORLD_ESP.pos_cache[key] = pos
+    elseif pos and entry.transient then
+        entry.cached_pos = pos
     end
     return pos
 end
@@ -26697,9 +26736,8 @@ function FALLEN_HOTKEYS_ITEM_ROWS()
             label = "Silent",
             icon = "silent",
             active =
-                silent_vk > 0
-                and FALLEN_BIND_ACTIVE("silent") == true
-                or false,
+                silent_vk <= 0
+                or FALLEN_BIND_ACTIVE("silent") == true,
         }
     end
 
