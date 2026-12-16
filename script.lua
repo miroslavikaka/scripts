@@ -4681,11 +4681,11 @@ function FALLEN_SECRET_BRAND_CLICK()
 end
 
 local TABS = {
-    { group = "AIMBOT", label = "Aimbot" },
+    { group = "COMBAT", label = "Recoil Control" },
     { group = "VISUALS", label = "Visuals" },
     { group = "COMMON", label = "Misc" },
     { group = "SECRET", label = "Secret" },
-    { group = "AIMBOT", label = "Silent" },
+    { group = "COMBAT", label = "Silent" },
 }
 
 local function sidebar_tab(mx, my, clicked, x, y, index)
@@ -7659,294 +7659,30 @@ end
 local function draw_aimbot_page(
     mx, my, clicked, lmb, rmb_clicked, cx, cy, cw
 )
-    local gap = 16
-    local left_w = math.floor(cw * 0.48)
-    local right_w = cw - left_w - gap
-
-    local lx = cx
-    local rx = cx + left_w + gap
-
-    local overlay_open =
-        A.aim_settings_open
-        or (A.aim_settings_anim or 0) > 0.02
-        or A.fov_settings_open
-        or (A.fov_settings_anim or 0) > 0.02
-        or A.aim_bind_listening
-
-    local base_clicked =
-        clicked and not overlay_open
-
-    -- LEFT: normal Aimbot block.
-    section_title(lx, cy, "Aimbot")
-    card(lx, cy + 25, left_w, 155, 11)
-
-    local dots_x = lx + left_w - 79
-    local dots_y = cy + 40
-    local dots_left_hot =
-        hover(
-            mx,
-            my,
-            dots_x,
-            dots_y,
-            27,
-            25
-        )
-
-    toggle_row(
-        mx,
-        my,
-        base_clicked and not dots_left_hot,
-        lx,
-        cy + 32,
-        left_w,
-        "Aimbot",
-        "aim_enabled",
-        true
-    )
-
-    local aimbot_row_hot =
-        hover(
-            mx,
-            my,
-            lx,
-            cy + 32,
-            left_w,
-            41
-        )
-
-    if rmb_clicked and aimbot_row_hot and not dots_left_hot then
-        FALLEN_BIND_CONTEXT_OPEN("aim", lx + 16, cy + 75)
-    end
-
-    if clicked and dots_left_hot then
-        A.aim_settings_open =
-            not A.aim_settings_open
-
-        A.fov_settings_open = false
-
-        if A.aim_settings_open then
-            numeric_stop(true)
-            A.fov_picker_open = false
-            A.fov_picker_drag = nil
-        else
-            A.aim_part_dropdown_open = false
-            aim_bind_cancel()
-        end
-    end
-
-    line(
-        lx + 12,
-        cy + 72,
-        lx + left_w - 12,
-        cy + 72,
-        C.divider,
-        1
-    )
-
-    toggle_row(
-        mx,
-        my,
-        base_clicked,
-        lx,
-        cy + 73,
-        left_w,
-        "Auto Prediction",
-        "aim_auto_prediction",
-        false
-    )
-
-    line(
-        lx + 12,
-        cy + 113,
-        lx + left_w - 12,
-        cy + 113,
-        C.divider,
-        1
-    )
-
-    toggle_row(
-        mx,
-        my,
-        base_clicked,
-        lx,
-        cy + 114,
-        left_w,
-        "Sticky Aim",
-        "sticky_aim",
-        false
-    )
-
-    -- RIGHT: shared Aim FOV.
-    section_title(rx, cy, "Aim FOV")
-    card(rx, cy + 25, right_w, 98, 11)
-
-    local fov_dots_x = rx + right_w - 79
-    local fov_dots_y = cy + 40
-    local fov_dots_hot =
-        hover(
-            mx,
-            my,
-            fov_dots_x,
-            fov_dots_y,
-            27,
-            25
-        )
-
-    local fov_swatch_x = rx + right_w - 111
-    local fov_swatch_y = cy + 43
-    local fov_swatch_s = 18
-    local fov_swatch_hot = hover(mx, my,
-        fov_swatch_x, fov_swatch_y, fov_swatch_s, fov_swatch_s)
-    toggle_row(
-        mx,
-        my,
-        base_clicked and not fov_dots_hot and not fov_swatch_hot,
-        rx,
-        cy + 32,
-        right_w,
-        "Aim FOV",
-        "aim_fov_enabled",
-        true
-    )
-
-    local fov_row_hot =
-        hover(
-            mx,
-            my,
-            rx,
-            cy + 32,
-            right_w,
-            41
-        )
-
-    if clicked and fov_dots_hot then
-        A.fov_settings_open =
-            not A.fov_settings_open
-
-        A.aim_settings_open = false
-
-        if not A.fov_settings_open then
-            numeric_stop(true)
-        end
-    end
-
-    line(
-        rx + 12,
-        cy + 72,
-        rx + right_w - 12,
-        cy + 72,
-        C.divider,
-        1
-    )
-
-    slider_row(
-        mx,
-        my,
-        base_clicked,
-        lmb,
-        rx,
-        cy + 73,
-        right_w,
-        "FOV Size",
-        "aim_fov_size",
-        10,
-        600,
-        "int"
-    )
-
-    -- Color picker is attached to the SAME line as Aim FOV.
-    color_preview(fov_swatch_x, fov_swatch_y, fov_swatch_s, fov_swatch_s)
-
-    if base_clicked
-        and hover(
-            mx,
-            my,
-            fov_swatch_x,
-            fov_swatch_y,
-            fov_swatch_s,
-            fov_swatch_s
-        )
-    then
-        FALLEN_COLOR_INPUT_STOP(true)
-
-        local prefix =
-            "aim_fov"
-
-        if A.world_color_picker_open
-            and A.world_color_picker_key == prefix
-        then
-            A.world_color_picker_open = false
-            A.world_color_picker_drag = nil
-        else
-            A.world_color_picker_key = prefix
-            A.world_color_picker_open = true
-            A.world_color_picker_drag = nil
-
-            A.world_color_picker_anchor_x =
-                FALLEN_UI_X(fov_swatch_x)
-
-            A.world_color_picker_anchor_y =
-                FALLEN_UI_Y(fov_swatch_y)
-
-            A.world_color_picker_anchor_w =
-                FALLEN_UI_LEN(fov_swatch_s)
-
-            A.world_color_picker_anchor_h =
-                FALLEN_UI_LEN(fov_swatch_s)
-        end
-
-        A.fov_picker_open = false
-        A.fov_picker_drag = nil
-        numeric_stop(true)
-    end
-
-    -- Recoil Control is a separate right-column group. An Aimbot details
-    -- popup on the LEFT must not disable every control in this group.
-    -- FOV details/color-picker and true dropdown modals still block
-    -- right-column input, so clicks cannot leak through overlays.
     local recoil_clicked =
         clicked
-        and not A.fov_settings_open
-        and (A.fov_settings_anim or 0) <= 0.02
-        and not A.aim_bind_listening
         and not FALLEN_ANY_DROPDOWN_MODAL_ACTIVE()
-    section_title(rx, cy + 145, "Recoil Control")
-    card(rx, cy + 170, right_w, 225, 11)
+
+    local box_w = math.min(cw, math.max(320, math.floor(cw * 0.56)))
+
+    section_title(cx, cy, "Recoil Control")
+    card(cx, cy + 25, box_w, 225, 11)
     toggle_row(mx, my, recoil_clicked,
-        rx, cy + 176, right_w, "Recoil Control", "rcs_enabled", false)
-    line(rx + 12, cy + 216, rx + right_w - 12, cy + 216, C.divider, 1)
+        cx, cy + 31, box_w, "Recoil Control", "rcs_enabled", false)
+    line(cx + 12, cy + 71, cx + box_w - 12, cy + 71, C.divider, 1)
     slider_row(mx, my, recoil_clicked, lmb,
-        rx, cy + 217, right_w, "Strength %", "rcs_strength", 0, 100, "int")
-    line(rx + 12, cy + 257, rx + right_w - 12, cy + 257, C.divider, 1)
+        cx, cy + 72, box_w, "Strength %", "rcs_strength", 0, 100, "int")
+    line(cx + 12, cy + 112, cx + box_w - 12, cy + 112, C.divider, 1)
     toggle_row(mx, my, recoil_clicked,
-        rx, cy + 258, right_w, "Sideways Control", "rcs_sideways", false)
-    line(rx + 12, cy + 298, rx + right_w - 12, cy + 298, C.divider, 1)
+        cx, cy + 113, box_w, "Sideways Control", "rcs_sideways", false)
+    line(cx + 12, cy + 153, cx + box_w - 12, cy + 153, C.divider, 1)
     slider_row(mx, my, recoil_clicked, lmb,
-        rx, cy + 299, right_w, "Smoothness %", "rcs_smooth", 0, 100, "int")
-    line(rx + 12, cy + 339, rx + right_w - 12, cy + 339, C.divider, 1)
+        cx, cy + 154, box_w, "Smooth %", "rcs_smooth", 0, 100, "int")
+    line(cx + 12, cy + 194, cx + box_w - 12, cy + 194, C.divider, 1)
     slider_row(mx, my, recoil_clicked, lmb,
-        rx, cy + 340, right_w, "Humanize %", "rcs_humanize", 0, 100, "int")
-    text(rx + 13, cy + 379,
+        cx, cy + 195, box_w, "Humanize %", "rcs_humanize", 0, 100, "int")
+    text(cx + 13, cy + 234,
         "RCS: " .. tostring(_G.FALLEN_RCS_STATUS or "initializing"), C.text_dim)
-
-    draw_aim_settings_popup(
-        mx,
-        my,
-        clicked,
-        lmb,
-        rmb_clicked,
-        dots_x,
-        dots_y
-    )
-
-    FALLEN_DRAW_FOV_SETTINGS_POPUP(
-        mx,
-        my,
-        clicked,
-        lmb,
-        fov_dots_x,
-        fov_dots_y
-    )
 end
 
 -- =========================================================
@@ -11541,9 +11277,9 @@ local FALLEN_RCS = (function()
     local function get_smooth_alpha(dt)
         local smooth_pct = bound(tonumber(S.rcs_smooth) or 35, 0, 100)
         local smooth_t = smooth_pct / 100
-        -- 0% = 110/s (near instant snap), 35% = ~42/s (crisp smooth), 100% = 7/s (slow gradual glide)
-        local rate = 110 * ((7 / 110) ^ smooth_t)
-        return bound(1 - math.exp(-rate * dt), 0.025, 0.96)
+        -- 0% = 180/s (near instant snap), 50% = 60/s (crisp smooth), 100% = 20/s (gradual smooth glide without excessive early kick climb)
+        local rate = 180 * ((20 / 180) ^ smooth_t)
+        return bound(1 - math.exp(-rate * dt), 0.05, 0.98)
     end
     local function glide(p, y, alpha)
         alpha = alpha or SMOOTH
@@ -11649,10 +11385,10 @@ local FALLEN_RCS = (function()
         local humanize = bound(tonumber(S.rcs_humanize) or 0, 0, 100) / 100
         if humanize > 0 then
             if now >= st.last_roll then
-                st.last_roll = now + 300 + math.random() * 400
-                st.human_roll = 0.03 + math.random() * 0.37
+                st.last_roll = now + 90 + math.random() * 110
+                st.human_roll = (math.random() * 2 - 1) * 0.14
             end
-            strength = strength * (1 - humanize * st.human_roll)
+            strength = bound(strength * (1 + humanize * st.human_roll), 0, 1.25)
         end
         local fix_p, fix_y
         if st.blind_y then
@@ -11692,203 +11428,9 @@ local FALLEN_RCS = (function()
 end)()
 
 function FALLEN_CUSTOM_AIMBOT_TICK()
-    -- This is OUR custom Aimbot runtime.
-    -- Never enable or depend on cheat.aimbot here.
-    if S.aim_enabled ~= true then
-        fap_clear_lock()
-        return
-    end
-
-    -- Hold-bind behavior from the original custom Aimbot.
-    if not fap_hold_down() then
-        fap_clear_lock()
-        return
-    end
-
-    if not aim
-        or type(aim.world_to_screen) ~= "function"
-        or type(aim.get_camera_position) ~= "function"
-    then
-        fap_clear_lock()
-        return
-    end
-
-    -- Auto Prediction actually updates weapon-specific speed/gravity.
-    -- When the toggle is OFF, fap_refresh_weapon() resets to the
-    -- neutral/default prediction values and fap_predict() returns raw pos.
-    fap_refresh_weapon()
-
-    local cam = nil
-
-    pcall(function()
-        cam =
-            aim.get_camera_position()
-    end)
-
-    if not cam then
-        fap_clear_lock()
-        return
-    end
-
-    -- Use the exact same center as the visible custom FOV renderer.
-    local mx, my =
-        FALLEN_CUSTOM_FOV_CENTER()
-
-    mx =
-        tonumber(mx)
-
-    my =
-        tonumber(my)
-
-    if not mx
-        or not my
-    then
-        fap_clear_lock()
-        return
-    end
-
-    local cross = {
-        X = mx,
-        Y = my,
-    }
-
-    local target =
-        fap_find_target(
-            cross,
-            cam
-        )
-
-    if not target then
-        fap_clear_lock()
-        return
-    end
-
-    local base_pos =
-        fap_target_pos(
-            target
-        )
-
-    if not base_pos then
-        fap_clear_lock()
-        return
-    end
-
-    local target_pos =
-        fap_predict(
-            target,
-            base_pos,
-            cam
-        )
-        or base_pos
-
-    if not target_pos then
-        fap_clear_lock()
-        return
-    end
-
-    -- Make sure the final predicted point is on screen before snapping.
-    local screen = nil
-
-    pcall(function()
-        screen =
-            aim.world_to_screen(
-                target_pos
-            )
-    end)
-
-    if not screen
-        or screen.visible == false
-    then
-        fap_clear_lock()
-        return
-    end
-
-    -- Keep runtime target state alive for the existing hit/tracer/target effects.
-    FAP.current_target_addr =
-        target.address
-
-    FAP.current_target_name =
-        target.name
-        or target.display_name
-        or target.Name
-
-    FAP.current_target_pos = {
-        X = target_pos.X,
-        Y = target_pos.Y,
-        Z = target_pos.Z,
-    }
-
-    FAP.current_target_health =
-        tonumber(
-            target.health
-        )
-
-    FAP.current_auto_prediction =
-        S.aim_auto_prediction == true
-
-    FAP.current_prediction_time =
-        tonumber(
-            target_pos.time
-        )
-        or 0
-
-    FAP.current_prediction_gravity =
-        S.aim_auto_prediction == true
-        and (
-            tonumber(FAP.gravity)
-            or 0
-        )
-        or 0
-
-    FAP.current_prediction_speed =
-        S.aim_auto_prediction == true
-        and (
-            tonumber(FAP.bullet_speed)
-            or 0
-        )
-        or 0
-
-    FAP.current_target_seen =
-        tick()
-
-    -- Original custom Aimbot behavior: rotate the camera directly
-    -- toward the selected/predicted world point.
-    if type(aim.look_at_matrix) == "function"
-        and type(aim.set_camera_rotation) == "function"
-    then
-        local mat = nil
-
-        pcall(function()
-            mat =
-                aim.look_at_matrix(
-                    cam,
-                    target_pos
-                )
-        end)
-
-        if mat then
-            local ok = pcall(function()
-                aim.set_camera_rotation(
-                    mat
-                )
-            end)
-            if ok then
-                FALLEN_RCS.aim_turn(mat)
-                return
-            end
-        end
-    end
-
-    -- Compatibility fallback for API builds without look_at_matrix.
-    -- This still moves toward the same predicted screen point.
-    if type(aim.move_mouse) == "function" then
-        pcall(function()
-            aim.move_mouse({
-                X = screen.X,
-                Y = screen.Y,
-            })
-        end)
-    end
+    -- Aimbot removed cleanly: keep lock cleared even if an old config enables aim_enabled.
+    S.aim_enabled = false
+    fap_clear_lock()
 end
 
 
@@ -13663,17 +13205,8 @@ end
 
 
 function FALLEN_DRAW_CUSTOM_FOVS()
-    -- Our custom Aimbot FOV. Completely independent from cheat.aimbot.
-    FALLEN_DRAW_ONE_CUSTOM_FOV(
-        S.aim_fov_enabled == true,
-        S.aim_fov_size,
-        fov_color(),
-        S.aim_fov_glow_enabled == true,
-        FALLEN_FOV_GLOW_COLOR(),
-        S.aim_fov_glow_strength,
-        S.aim_fov_glow_spread,
-        S.aim_fov_filled == true
-    )
+    -- Aim FOV removed cleanly; keep Silent FOV independent.
+    S.aim_fov_enabled = false
 
     -- Separate Silent FOV using its own radius/color/glow settings.
     FALLEN_DRAW_ONE_CUSTOM_FOV(
@@ -14240,91 +13773,75 @@ function FALLEN_BT_VFX_SCAN(
     end
 
     local out = {}
-    local queue = shared.queue
-    shared.depths = shared.depths or {}
-    local depths = shared.depths
-
-    -- Reuse the traversal array instead of allocating a new queue.
-    for i = 1, tonumber(shared.queue_used) or 0 do
-        queue[i] = nil
-        depths[i] = nil
-    end
-
-    local qi = 1
-    local qn = 1
     local visited = 0
-    queue[1] = root
-    depths[1] = 0
+    local children = nil
+    pcall(function() children = root:get_children() end)
 
-    while qi <= qn and visited < 4000 do
-        local inst = queue[qi]
-        local d = depths[qi] or 0
-        queue[qi] = nil
-        depths[qi] = nil
-        qi = qi + 1
-        visited = visited + 1
+    if type(children) == "table" then
+        -- Scan newest direct children of Workspace/VFX backwards first (max 180) so we never freeze on giant historical VFX counts.
+        local start_i = #children
+        local stop_i = math.max(1, start_i - 179)
 
-        if inst then
-            local name = nil
+        for i = start_i, stop_i, -1 do
+            if visited >= 220 then break end
+            local inst = children[i]
+            if inst then
+                visited = visited + 1
+                local name = nil
+                pcall(function() name = inst:get_name() end)
+                name = string.lower(tostring(name or ""))
 
-            pcall(function()
-                name = inst:get_name()
-            end)
+                if name == "vms"
+                    or name == "viewmodel"
+                    or name == "viewmodels"
+                    or name == "camera"
+                then
+                    -- Never traverse first-person viewmodel rigs inside VFX.
+                else
+                    local is_blood =
+                        name == "bloodpart"
+                        or string.find(name, "blood", 1, true) ~= nil
 
-            name =
-                string.lower(
-                    tostring(name or "")
-                )
+                    local is_hole =
+                        name == "hole"
+                        or name == "metalhole"
+                        or string.sub(name, -4) == "hole"
+                        or string.find(name, "bullethole", 1, true) ~= nil
+                        or string.find(name, "impact", 1, true) ~= nil
 
-            if name == "vms"
-                or name == "viewmodel"
-                or name == "viewmodels"
-                or name == "camera"
-            then
-                -- Never traverse first-person viewmodel rigs inside VFX.
-            else
-                local is_blood =
-                    name == "bloodpart"
-                    or string.find(name, "blood", 1, true) ~= nil
-
-                local is_hole =
-                    name == "hole"
-                    or name == "metalhole"
-                    or string.sub(name, -4) == "hole"
-                    or string.find(name, "bullethole", 1, true) ~= nil
-                    or string.find(name, "impact", 1, true) ~= nil
-
-                local relevant =
-                    is_blood
-                    or (
-                        wanted_mode == "full"
-                        and is_hole
-                    )
-
-                if relevant then
-                    local addr = inst.addr
-
-                    if addr
-                        and addr ~= 0
+                    if is_blood or (wanted_mode == "full" and is_hole) then
+                        local addr = inst.addr
+                        if addr and addr ~= 0 then
+                            out[tostring(addr)] = inst
+                        end
+                    elseif name == "holes"
+                        or name == "blood"
+                        or name == "impacts"
+                        or name == "folder"
                     then
-                        out[tostring(addr)] = inst
-                    end
-                elseif d < 5 then
-                    local children = nil
-
-                    pcall(function()
-                        children = inst:get_children()
-                    end)
-
-                    if type(children) == "table" then
-                        -- Newer children tend to be at the end; enqueue them first.
-                        for i = #children, 1, -1 do
-                            local child = children[i]
-
-                            if child then
-                                qn = qn + 1
-                                queue[qn] = child
-                                depths[qn] = d + 1
+                        -- Inspect only impact container subfolders, newest entries first.
+                        local sub = nil
+                        pcall(function() sub = inst:get_children() end)
+                        if type(sub) == "table" then
+                            local s_start = #sub
+                            local s_stop = math.max(1, s_start - 59)
+                            for j = s_start, s_stop, -1 do
+                                if visited >= 220 then break end
+                                visited = visited + 1
+                                local ch = sub[j]
+                                if ch then
+                                    local cn = nil
+                                    pcall(function() cn = ch:get_name() end)
+                                    cn = string.lower(tostring(cn or ""))
+                                    local cb = cn == "bloodpart" or string.find(cn, "blood", 1, true) ~= nil
+                                    local ch_hole = cn == "hole" or cn == "metalhole" or string.sub(cn, -4) == "hole" or string.find(cn, "bullethole", 1, true) ~= nil or string.find(cn, "impact", 1, true) ~= nil
+                                    if cb or (wanted_mode == "full" and ch_hole) then
+                                        local caddr = ch.addr
+                                        if caddr and caddr ~= 0 then
+                                            out[tostring(caddr)] = ch
+                                        end
+                                    end
+                                end
                             end
                         end
                     end
@@ -14333,7 +13850,7 @@ function FALLEN_BT_VFX_SCAN(
         end
     end
 
-    shared.queue_used = qn
+    shared.queue_used = 0
     shared.snapshot = out
     shared.time = now
     shared.mode = wanted_mode
@@ -15081,7 +14598,7 @@ function FALLEN_BT_ADD(origin, target)
             ) % 1,
     }
 
-    while #FALLEN_BT.items > 40 do
+    while #FALLEN_BT.items > 16 do
         table.remove(FALLEN_BT.items, 1)
     end
 end
@@ -15995,15 +15512,11 @@ function FALLEN_BT_DRAW_PATH(
 
                 else
                     DrawLine(prev_x, prev_y, px, py,
-                        col[1], col[2], col[3], alpha * 0.10, thick + 12)
+                        col[1], col[2], col[3], alpha * 0.14, thick + 8)
                     DrawLine(prev_x, prev_y, px, py,
-                        col[1], col[2], col[3], alpha * 0.20, thick + 8)
+                        col[1], col[2], col[3], alpha * 0.68, thick + 2.5)
                     DrawLine(prev_x, prev_y, px, py,
-                        col[1], col[2], col[3], alpha * 0.38, thick + 5)
-                    DrawLine(prev_x, prev_y, px, py,
-                        col[1], col[2], col[3], alpha * 0.78, thick + 2)
-                    DrawLine(prev_x, prev_y, px, py,
-                        1, 1, 1, alpha * 0.62, math.max(1, thick - 0.35))
+                        1, 1, 1, alpha * 0.72, math.max(1, thick * 0.85))
                 end
             end
 
@@ -16016,7 +15529,19 @@ end
 
 function FALLEN_BT_WORLD_PATH(tr)
     if type(tr) ~= "table" then return {} end
-    if type(tr._world_points) == "table" then return tr._world_points end
+
+    local style = FALLEN_BT_STYLE_INDEX()
+    local anim = FALLEN_BT_ANIMATION_NAME()
+    local want_steps = 2
+    if tr.auto_prediction == true and (tonumber(tr.prediction_time) or 0) > 0.0001 then
+        want_steps = 12
+    elseif style ~= 0 or anim ~= "None" then
+        want_steps = 8
+    end
+
+    if type(tr._world_points) == "table" and tr._world_steps == want_steps then
+        return tr._world_points
+    end
 
     local out = {}
 
@@ -16030,10 +15555,9 @@ function FALLEN_BT_WORLD_PATH(tr)
         local vx = (impact_x - tr.ox) / total_time
         local vy = (impact_y - tr.oy) / total_time + 0.5 * gravity * total_time
         local vz = (impact_z - tr.oz) / total_time
-        local steps = 48
 
-        for i = 0, steps do
-            local u = i / steps
+        for i = 0, want_steps do
+            local u = i / want_steps
             local t = total_time * u
             out[#out + 1] = {
                 X = tr.ox + vx * t,
@@ -16043,9 +15567,8 @@ function FALLEN_BT_WORLD_PATH(tr)
             }
         end
     else
-        local steps = 32
-        for i = 0, steps do
-            local u = i / steps
+        for i = 0, want_steps do
+            local u = i / want_steps
             out[#out + 1] = {
                 X = tr.ox + (tr.tx - tr.ox) * u,
                 Y = tr.oy + (tr.ty - tr.oy) * u,
@@ -16055,6 +15578,7 @@ function FALLEN_BT_WORLD_PATH(tr)
         end
     end
 
+    tr._world_steps = want_steps
     tr._world_points = out
     return out
 end
@@ -18700,13 +18224,13 @@ end
 
 function FALLEN_ARMOR_SCAN(root, out_items, seen, depth, budget)
     if not root
-        or depth > 3
+        or depth > 2
     then
         return
     end
 
     budget = budget or { n = 0 }
-    if budget.n >= 45 then
+    if budget.n >= 26 then
         return
     end
 
@@ -18723,7 +18247,7 @@ function FALLEN_ARMOR_SCAN(root, out_items, seen, depth, budget)
 
     for _, child in ipairs(children) do
         budget.n = budget.n + 1
-        if budget.n > 45 then
+        if budget.n > 26 then
             return
         end
 
@@ -18745,7 +18269,13 @@ function FALLEN_ARMOR_SCAN(root, out_items, seen, depth, budget)
             out_items[#out_items + 1] = display
         end
 
-        if depth < 3 then
+        if depth < 2
+            and not (FAP_BODY_NAMES and name and FAP_BODY_NAMES[name])
+            and name ~= "PlayerGui"
+            and name ~= "PlayerScripts"
+            and name ~= "StarterGear"
+            and name ~= "Animate"
+        then
             FALLEN_ARMOR_SCAN(
                 child,
                 out_items,
@@ -18954,6 +18484,14 @@ function FALLEN_ARMOR_WEAPON_NAME(target)
         end
     end
 
+    A.armor_weapon_cache = A.armor_weapon_cache or {}
+    local pkey = FALLEN_ARMOR_PLAYER_KEY(target)
+    local now = tick()
+    local cached = A.armor_weapon_cache[pkey]
+    if cached and (now - (cached.t or 0)) < 0.30 then
+        return cached.w
+    end
+
     local addr_fields = {
         target.tool_addr,
         target.weapon_addr,
@@ -18982,6 +18520,7 @@ function FALLEN_ARMOR_WEAPON_NAME(target)
                         )
 
                     if FALLEN_ARMOR_IS_WEAPON_NAME(name) then
+                        A.armor_weapon_cache[pkey] = { t = now, w = name }
                         return name
                     end
                 end
@@ -18989,94 +18528,49 @@ function FALLEN_ARMOR_WEAPON_NAME(target)
         end
     end
 
+    -- Enforce 1 heavy character tool probe per frame across all players to prevent 20Hz UI stutter.
+    if (tonumber(A.armor_weapon_scans_this_frame) or 0) >= 1 then
+        return cached and cached.w or nil
+    end
+    A.armor_weapon_scans_this_frame = (tonumber(A.armor_weapon_scans_this_frame) or 0) + 1
+
     local char =
         FALLEN_ARMOR_CHAR(target)
 
     if char then
-        local methods = {
-            "get_tool",
-            "get_equipped_tool",
-            "get_held_tool",
-            "get_current_tool",
-        }
-
-        for _, method in ipairs(methods) do
-            local ok, tool =
-                pcall(function()
-                    if char[method] then
-                        return
-                            char[method](char)
-                    end
-                end)
-
-            if ok
-                and tool
-            then
-                local name =
-                    FALLEN_ARMOR_CLEAN_TOOL_NAME(
-                        FALLEN_ARMOR_SAFE_NAME(tool)
-                    )
-
-                if FALLEN_ARMOR_IS_WEAPON_NAME(name) then
-                    return name
-                end
-            end
-        end
-
         local ok_tool, tool =
             pcall(function()
-                return
-                    char:find_first_child_of_class(
-                        "Tool"
-                    )
+                return char:find_first_child_of_class("Tool")
             end)
 
-        if ok_tool
-            and tool
-        then
+        if ok_tool and tool then
             local name =
                 FALLEN_ARMOR_CLEAN_TOOL_NAME(
                     FALLEN_ARMOR_SAFE_NAME(tool)
                 )
 
             if FALLEN_ARMOR_IS_WEAPON_NAME(name) then
+                A.armor_weapon_cache[pkey] = { t = now, w = name }
                 return name
             end
         end
 
-        local ok_children, children =
-            pcall(function()
-                return char:get_children()
+        local methods = { "get_tool", "get_equipped_tool" }
+        for _, method in ipairs(methods) do
+            local ok, mtool = pcall(function()
+                if char[method] then return char[method](char) end
             end)
-
-        if ok_children
-            and type(children) == "table"
-        then
-            for _, child in ipairs(children) do
-                local name =
-                    FALLEN_ARMOR_CLEAN_TOOL_NAME(
-                        FALLEN_ARMOR_SAFE_NAME(child)
-                    )
-
+            if ok and mtool then
+                local name = FALLEN_ARMOR_CLEAN_TOOL_NAME(FALLEN_ARMOR_SAFE_NAME(mtool))
                 if FALLEN_ARMOR_IS_WEAPON_NAME(name) then
-                    local ok_class, class =
-                        pcall(function()
-                            return child:get_class()
-                        end)
-
-                    if (
-                        ok_class
-                        and class == "Tool"
-                    )
-                        or FALLEN_WEAPON_ITEMS[name]
-                    then
-                        return name
-                    end
+                    A.armor_weapon_cache[pkey] = { t = now, w = name }
+                    return name
                 end
             end
         end
     end
 
+    A.armor_weapon_cache[pkey] = { t = now, w = nil }
     return nil
 end
 
@@ -19285,6 +18779,10 @@ function FALLEN_WEAPON_ICON(name)
         return nil
     end
 
+    if st.ready and st.handle then
+        return st.handle
+    end
+
     if st.handle
         and type(IsImageReady) == "function"
     then
@@ -19297,6 +18795,7 @@ function FALLEN_WEAPON_ICON(name)
         if ok
             and ready == true
         then
+            st.ready = true
             return st.handle
         end
     end
@@ -19359,9 +18858,9 @@ function FALLEN_ARMOR_ITEMS(p)
     local cached = A.armor_item_cache[key]
 
     local armor_items = cached and cached.armor or nil
-    local need_rescan = not cached or (now - (cached.t or 0)) >= 2.5
+    local need_rescan = not cached or (now - (cached.t or 0)) >= 4.0
 
-    if need_rescan and (not armor_items or (tonumber(A.armor_scans_this_frame) or 0) < 1) then
+    if need_rescan and (tonumber(A.armor_scans_this_frame) or 0) < 1 then
         A.armor_scans_this_frame = (tonumber(A.armor_scans_this_frame) or 0) + 1
         armor_items = {}
         local seen = {}
@@ -19371,7 +18870,7 @@ function FALLEN_ARMOR_ITEMS(p)
             FALLEN_ARMOR_SCAN(char, armor_items, seen, 0)
         end
 
-        if rbx and type(rbx.players_service) == "function" and p.name then
+        if #armor_items == 0 and rbx and type(rbx.players_service) == "function" and p.name then
             local ok, ps = pcall(rbx.players_service)
             if ok and ps then
                 local ok_plr, plr = pcall(function()
@@ -19693,6 +19192,10 @@ function FALLEN_ARMOR_ICON(name)
         end
     end
 
+    if st.ready and st.handle then
+        return st.handle
+    end
+
     if type(IsImageReady) == "function" then
         local ok, ready =
             pcall(
@@ -19701,6 +19204,7 @@ function FALLEN_ARMOR_ICON(name)
             )
 
         if ok and ready == true then
+            st.ready = true
             return st.handle
         end
     end
@@ -20466,13 +19970,14 @@ function FALLEN_ARMOR_DRAW_ONPLAYER_BACKPLATE(
         )
 
     if glass == true then
-        -- Glass = translucent black.
+        -- Glass = translucent black (fast small-radius fill).
+        local gr = math.min(radius, 4)
         rounded_fill_alpha_safe(
             x,
             y,
             w,
             h,
-            radius,
+            gr,
             {
                 0.015,
                 0.017,
@@ -20484,9 +19989,9 @@ function FALLEN_ARMOR_DRAW_ONPLAYER_BACKPLATE(
         -- Very subtle inner-looking highlight along the top.
         if type(DrawLine) == "function" then
             DrawLine(
-                x + radius,
+                x + gr,
                 y + 1,
-                x + w - radius,
+                x + w - gr,
                 y + 1,
                 1,
                 1,
@@ -20496,8 +20001,8 @@ function FALLEN_ARMOR_DRAW_ONPLAYER_BACKPLATE(
             )
         end
     else
-        -- Background = fully opaque black.
-        rounded_fill_alpha_safe(
+        -- Background = fully opaque black using fast 6-primitive path.
+        rounded_fill_opaque(
             x,
             y,
             w,
@@ -20630,6 +20135,7 @@ function FALLEN_ARMOR_ESP_TICK()
     end
 
     A.armor_scans_this_frame = 0
+    A.armor_weapon_scans_this_frame = 0
 
     if tostring(S.armor_esp_mode) == "On Player" then
         FALLEN_ARMOR_DRAW_ON_PLAYERS()
@@ -27179,21 +26685,6 @@ end
 function FALLEN_HOTKEYS_ITEM_ROWS()
     local rows = {}
 
-    if S.aim_enabled == true and S.aim_bind_visible ~= false then
-        rows[#rows + 1] = {
-            id = "aimbot",
-            label = "Aimbot",
-            icon = "aimbot",
-            active =
-                (
-                    tonumber(S.aim_hold_key)
-                    or 0
-                ) > 0
-                and fap_hold_down() == true
-                or false,
-        }
-    end
-
     if S.silent_enabled == true and S.silent_bind_visible ~= false then
         local silent_vk =
             math.floor(
@@ -32146,12 +31637,8 @@ end
 -- Search mirrors the exact same S keys as the original function switches.
 -- =========================================================
 local FALLEN_SEARCH_ITEMS = {
-    { "Aimbot", "aim_enabled", "Ragebot" },
-    { "Auto Prediction", "aim_auto_prediction", "Ragebot" },
-    { "Sticky Aim", "sticky_aim", "Ragebot" },
-    { "Aim FOV", "aim_fov_enabled", "Ragebot" },
-    { "FOV Glow", "aim_fov_glow_enabled", "Ragebot" },
-    { "Filled FOV", "aim_fov_filled", "Ragebot" },
+    { "Recoil Control", "rcs_enabled", "Recoil Control" },
+    { "Sideways Control", "rcs_sideways", "Recoil Control" },
     { "Silent Aim", "silent_enabled", "Silent Aim" },
     { "Team Check", "silent_team_check", "Silent Aim" },
     { "Silent Sticky Aim", "silent_sticky_aim", "Silent Aim" },
@@ -32946,9 +32433,9 @@ hooks.on_render(function()
         and not A.avatar_editor_open
     local nav_x = wx + 10
 
-    text(wx + 20, wy + 70, "Aimbot", C.text_faint)
+    text(wx + 20, wy + 70, "Combat", C.text_faint)
     FALLEN_NL_NAV_ITEM(mx, my, nav_click, nav_x, wy + 90,
-        "rage", "Ragebot", not A.config_open and S.tab == 1,
+        "rage", "Recoil Control", not A.config_open and S.tab == 1,
         function() FALLEN_NL_NAV_SELECT(1) end)
     FALLEN_NL_NAV_ITEM(mx, my, nav_click, nav_x, wy + 123,
         "silent", "Silent Aim", not A.config_open and S.tab == 5,
