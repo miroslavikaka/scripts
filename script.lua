@@ -431,6 +431,7 @@ local defaults = {
     rcs_enabled = false,
     rcs_strength = 100,
     rcs_sideways = true,
+    rcs_smooth = 35,
     rcs_humanize = 0,
 
     -- The original pasted Aimbot uses VK 0x06 (Mouse5).
@@ -7910,7 +7911,7 @@ local function draw_aimbot_page(
         and not A.aim_bind_listening
         and not FALLEN_ANY_DROPDOWN_MODAL_ACTIVE()
     section_title(rx, cy + 145, "Recoil Control")
-    card(rx, cy + 170, right_w, 184, 11)
+    card(rx, cy + 170, right_w, 225, 11)
     toggle_row(mx, my, recoil_clicked,
         rx, cy + 176, right_w, "Recoil Control", "rcs_enabled", false)
     line(rx + 12, cy + 216, rx + right_w - 12, cy + 216, C.divider, 1)
@@ -7921,8 +7922,11 @@ local function draw_aimbot_page(
         rx, cy + 258, right_w, "Sideways Control", "rcs_sideways", false)
     line(rx + 12, cy + 298, rx + right_w - 12, cy + 298, C.divider, 1)
     slider_row(mx, my, recoil_clicked, lmb,
-        rx, cy + 299, right_w, "Humanize %", "rcs_humanize", 0, 100, "int")
-    text(rx + 13, cy + 338,
+        rx, cy + 299, right_w, "Smoothness %", "rcs_smooth", 0, 100, "int")
+    line(rx + 12, cy + 339, rx + right_w - 12, cy + 339, C.divider, 1)
+    slider_row(mx, my, recoil_clicked, lmb,
+        rx, cy + 340, right_w, "Humanize %", "rcs_humanize", 0, 100, "int")
+    text(rx + 13, cy + 379,
         "RCS: " .. tostring(_G.FALLEN_RCS_STATUS or "initializing"), C.text_dim)
 
     draw_aim_settings_popup(
@@ -11003,6 +11007,153 @@ end
 
 
 -- =========================================================
+-- Held firearm check (keeps RCS & shot trackers off on hands/melee/menu)
+-- =========================================================
+function FALLEN_IS_BLOCKED_NON_GUN(name)
+    if not name or name == "" then
+        return false
+    end
+    local low = string.lower(tostring(name))
+    local blocked = {
+        "spear", "rock", "stone", "torch", "axe", "pickaxe", "hatchet",
+        "shovel", "drill", "chainsaw", "machete", "knife", "sword",
+        "hammer", "blueprint", "plan", "medkit", "bandage", "syringe",
+        "wire cutters", "dynamite", "charge", "boulder", "lighter",
+        "keycard", "card", "flashlight", "flare", "binocular", "map",
+        "compass", "wrench", "crowbar", "bottle", "food", "water", "bag",
+    }
+    for _, k in ipairs(blocked) do
+        if string.find(low, k, 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+function FALLEN_IS_FIREARM_NAME(name)
+    if not name or name == "" then
+        return false
+    end
+    local low = string.lower(tostring(name))
+
+    local firearms = {
+        "ak", "m4", "m39", "aa12", "mp7", "pkm", "usp", "barret", "barrett",
+        "shotgun", "smg", "p250", "python", "rpg", "sniper", "bow",
+        "crossbow", "skorpion", "rifle", "launcher", "nail", "m14",
+        "revolver", "pistol", "glock", "deagle", "scar", "famas",
+        "thompson", "vector", "aug", "dmr", "carbine", "pipe", "break action",
+        "double barrel", "pump action",
+    }
+    for _, k in ipairs(firearms) do
+        if string.find(low, k, 1, true) then
+            return true
+        end
+    end
+
+    if FALLEN_IS_BLOCKED_NON_GUN(name) then
+        return false
+    end
+
+    return false
+end
+
+function FALLEN_LOCAL_HOLDING_GUN()
+    local now = tick()
+    if type(A.local_gun_cache) == "table"
+        and now - (tonumber(A.local_gun_cache.t) or 0) < 0.06
+    then
+        return A.local_gun_cache.val == true
+    end
+
+    local holding = false
+    local blocked_non_gun = false
+    local tool_str = nil
+    local lp_has_gun = false
+
+    if players and type(players.get_local) == "function" then
+        local ok, lp = pcall(players.get_local)
+        if ok and type(lp) == "table" then
+            if type(lp.tool) == "string" and lp.tool ~= "" then
+                tool_str = lp.tool
+            end
+            lp_has_gun = lp.has_gun == true
+            if tool_str then
+                if FALLEN_IS_FIREARM_NAME(tool_str) then
+                    holding = true
+                elseif FALLEN_IS_BLOCKED_NON_GUN(tool_str) then
+                    blocked_non_gun = true
+                end
+            end
+        end
+    end
+
+    if not holding and not blocked_non_gun and rbx and type(rbx.local_tool) == "function" then
+        local ok, t = pcall(rbx.local_tool)
+        if ok and t then
+            local n = fap_name and fap_name(t) or nil
+            if n and n ~= "" then
+                tool_str = n
+                if FALLEN_IS_FIREARM_NAME(n) then
+                    holding = true
+                elseif fap_find_stats and fap_find_stats(n) and not FALLEN_IS_BLOCKED_NON_GUN(n) then
+                    holding = true
+                elseif FALLEN_IS_BLOCKED_NON_GUN(n) then
+                    blocked_non_gun = true
+                end
+            end
+        end
+    end
+
+    if not holding and not blocked_non_gun and type(fap_detect_weapon) == "function" then
+        local ok, w = pcall(fap_detect_weapon)
+        if ok and w and w ~= "" then
+            if FALLEN_IS_FIREARM_NAME(w) then
+                holding = true
+            elseif fap_find_stats and fap_find_stats(w) and not FALLEN_IS_BLOCKED_NON_GUN(w) then
+                holding = true
+            elseif FALLEN_IS_BLOCKED_NON_GUN(w) then
+                blocked_non_gun = true
+            end
+        end
+    end
+
+    if not holding and not blocked_non_gun and lp_has_gun then
+        holding = true
+    end
+
+    if not holding and not blocked_non_gun and rbx and type(rbx.workspace) == "function" then
+        if now - (tonumber(A.local_vms_check_t) or 0) >= 0.20 then
+            A.local_vms_check_t = now
+            A.local_vms_has_gun = false
+            pcall(function()
+                local ws = rbx.workspace()
+                local vfx = ws and ws:find_first_child("VFX")
+                local vms = vfx and vfx:find_first_child("VMS")
+                if vms then
+                    local children = vms:get_children()
+                    if type(children) == "table" then
+                        for i = 1, math.min(#children, 10) do
+                            local c = children[i]
+                            local n = c and c.get_name and c:get_name()
+                            if n and (FALLEN_IS_FIREARM_NAME(n) or (fap_find_stats and fap_find_stats(n) and not string.find(string.lower(tostring(n)), "spear", 1, true))) then
+                                A.local_vms_has_gun = true
+                                break
+                            end
+                        end
+                    end
+                end
+            end)
+        end
+        if A.local_vms_has_gun == true then
+            holding = true
+        end
+    end
+
+    A.local_gun_cache = { t = now, val = holding }
+    return holding
+end
+
+-- =========================================================
 -- Recoil Control (ported from the supplied Infernal.lua algorithm)
 -- Cursor/camera separation, sensitivity learning, axis guards and smooth debt.
 -- Prefer Infernal's camera API when present; fall back to documented Blueberry aim API.
@@ -11387,8 +11538,16 @@ local FALLEN_RCS = (function()
         st.cal_px, st.cal_py, st.cal_dx, st.cal_dy = 0, 0, 0, 0
         st.cal_dirty = false
     end
-    local function glide(p, y)
-        local ap, ay = st.debt_p * SMOOTH, st.debt_y * SMOOTH
+    local function get_smooth_alpha(dt)
+        local smooth_pct = bound(tonumber(S.rcs_smooth) or 35, 0, 100)
+        local smooth_t = smooth_pct / 100
+        -- 0% = 110/s (near instant snap), 35% = ~42/s (crisp smooth), 100% = 7/s (slow gradual glide)
+        local rate = 110 * ((7 / 110) ^ smooth_t)
+        return bound(1 - math.exp(-rate * dt), 0.025, 0.96)
+    end
+    local function glide(p, y, alpha)
+        alpha = alpha or SMOOTH
+        local ap, ay = st.debt_p * alpha, st.debt_y * alpha
         st.debt_p, st.debt_y = st.debt_p - ap, st.debt_y - ay
         local tp, ty = bound(p + ap, -89, 89), y + ay
         if turn_to(tp, ty) then
@@ -11402,11 +11561,29 @@ local FALLEN_RCS = (function()
     function M.tick()
         if not _G.FallenMenuReady or S.rcs_enabled ~= true then
             clear_tracking()
+            st.last_tick_ms = nil
             st.status = S.rcs_enabled == true and "waiting for menu loader" or "disabled"
             _G.FALLEN_RCS_STATUS = st.status
             return
         end
+        if S.visible == true then
+            clear_tracking()
+            st.last_tick_ms = nil
+            st.status = "paused (menu open)"
+            _G.FALLEN_RCS_STATUS = st.status
+            return
+        end
+        if type(FALLEN_LOCAL_HOLDING_GUN) == "function" and FALLEN_LOCAL_HOLDING_GUN() ~= true then
+            clear_tracking()
+            st.last_tick_ms = nil
+            st.status = "waiting for firearm"
+            _G.FALLEN_RCS_STATUS = st.status
+            return
+        end
         local now = now_ms()
+        local dt = st.last_tick_ms and bound((now - st.last_tick_ms) / 1000, 0.001, 0.05) or (1 / 60)
+        st.last_tick_ms = now
+        local smooth_alpha = get_smooth_alpha(dt)
         local held = key_down(LMB)
         if held then st.fire_end = now + AFTER_FIRE_MS end
         sample_cursor()
@@ -11433,9 +11610,9 @@ local FALLEN_RCS = (function()
         st.shooting = held
         local dp = (p - st.prev_p) - pending_p
         local dy = wrap(y - st.prev_y) - pending_y
-        local owed = math.abs(st.debt_p) + math.abs(st.debt_y) > 0.01
+        local owed = math.abs(st.debt_p) + math.abs(st.debt_y) > 0.003
         if math.abs(dp) < 1e-4 and math.abs(dy) < 1e-4 then
-            if owed then glide(p, y) end
+            if owed then glide(p, y, smooth_alpha) end
             st.status = held and "tracking shot" or "ready"
             _G.FALLEN_RCS_STATUS = st.status
             return
@@ -11443,7 +11620,7 @@ local FALLEN_RCS = (function()
         pending_p, pending_y = 0, 0
         if now > st.fire_end then
             if owed then
-                glide(p, y)
+                glide(p, y, smooth_alpha)
                 st.ux, st.uy = 0, 0
                 _G.FALLEN_RCS_STATUS = st.status
                 return
@@ -11491,7 +11668,7 @@ local FALLEN_RCS = (function()
             fix_y = -recoil_y * strength
         end
         local owe_p, owe_y = st.debt_p + fix_p, st.debt_y + fix_y
-        fix_p, fix_y = owe_p * SMOOTH, owe_y * SMOOTH
+        fix_p, fix_y = owe_p * smooth_alpha, owe_y * smooth_alpha
         st.debt_p, st.debt_y = owe_p - fix_p, owe_y - fix_y
         if math.abs(fix_p) + math.abs(fix_y) < 0.002 then
             st.prev_p, st.prev_y = p, y
@@ -13922,26 +14099,14 @@ function FALLEN_BT_WEAPON_READY()
     FALLEN_BT.weapon_ready_last = now
 
     local ready = false
-
-    if type(fap_detect_weapon) == "function" then
-        local weapon = nil
-        pcall(function()
-            weapon = fap_detect_weapon()
-        end)
-        ready = weapon ~= nil and tostring(weapon) ~= ""
-    end
-
-    if not ready and players and type(players.get_local) == "function" then
-        pcall(function()
-            local lp = players.get_local()
-            if lp and (lp.has_gun == true or (lp.tool and lp.tool ~= "")) then
-                ready = true
-            end
-        end)
+    if type(FALLEN_LOCAL_HOLDING_GUN) == "function" and FALLEN_LOCAL_HOLDING_GUN() == true then
+        ready = true
+    elseif type(fap_detect_weapon) == "function" then
+        local ok, weapon = pcall(fap_detect_weapon)
+        ready = ok and weapon ~= nil and tostring(weapon) ~= ""
     end
 
     FALLEN_BT.weapon_ready_cache = ready
-
     return ready
 end
 
@@ -13949,6 +14114,7 @@ function FALLEN_BT_VFX_ROOT()
     local now = tick()
 
     if FALLEN_BT.vfx_root
+        and FALLEN_BT_VFX_INSTANCE_VALID(FALLEN_BT.vfx_root)
         and now - (tonumber(FALLEN_BT.vfx_root_last) or 0) < 1.0
     then
         return FALLEN_BT.vfx_root
@@ -13976,7 +14142,7 @@ function FALLEN_BT_VFX_ROOT()
     local vfx = nil
 
     pcall(function()
-        vfx = workspace:find_first_child("VFX")
+        vfx = workspace:find_first_child("VFX") or workspace:find_first_child("Effects")
     end)
 
     if not vfx then
@@ -14090,7 +14256,7 @@ function FALLEN_BT_VFX_SCAN(
     queue[1] = root
     depths[1] = 0
 
-    while qi <= qn and visited < 350 do
+    while qi <= qn and visited < 4000 do
         local inst = queue[qi]
         local d = depths[qi] or 0
         queue[qi] = nil
@@ -14117,14 +14283,22 @@ function FALLEN_BT_VFX_SCAN(
             then
                 -- Never traverse first-person viewmodel rigs inside VFX.
             else
-                local relevant =
+                local is_blood =
                     name == "bloodpart"
+                    or string.find(name, "blood", 1, true) ~= nil
+
+                local is_hole =
+                    name == "hole"
+                    or name == "metalhole"
+                    or string.sub(name, -4) == "hole"
+                    or string.find(name, "bullethole", 1, true) ~= nil
+                    or string.find(name, "impact", 1, true) ~= nil
+
+                local relevant =
+                    is_blood
                     or (
                         wanted_mode == "full"
-                        and (
-                            name == "hole"
-                            or name == "metalhole"
-                        )
+                        and is_hole
                     )
 
                 if relevant then
@@ -14135,7 +14309,7 @@ function FALLEN_BT_VFX_SCAN(
                     then
                         out[tostring(addr)] = inst
                     end
-                elseif d < 4 then
+                elseif d < 5 then
                     local children = nil
 
                     pcall(function()
@@ -14200,7 +14374,11 @@ function FALLEN_BT_VFX_IS_IMPACT_NAME(
     return
         name == "hole"
         or name == "metalhole"
+        or string.sub(name, -4) == "hole"
+        or string.find(name, "bullethole", 1, true) ~= nil
+        or string.find(name, "impact", 1, true) ~= nil
         or name == "bloodpart"
+        or string.find(name, "blood", 1, true) ~= nil
         or name == "casinglarge"
         or name == "casingsmall"
 end
@@ -14361,73 +14539,70 @@ end
 
 
 function FALLEN_BT_ORIGIN()
-    -- Start from the player's face/head, not camera.
-    local head = nil
-
+    local cam_pos, cam_rot = nil, nil
     pcall(function()
-        if rbx
-            and type(rbx.local_head) == "function"
-        then
-            head =
-                rbx.local_head()
+        if aim and type(aim.get_camera_position) == "function" then
+            cam_pos = aim.get_camera_position()
+        end
+        if aim and type(aim.get_camera_rotation) == "function" then
+            cam_rot = aim.get_camera_rotation()
         end
     end)
 
-    if head then
-        local valid =
-            true
-
-        pcall(function()
-            if type(head.is_valid) == "function" then
-                valid =
-                    head:is_valid()
-                    == true
+    local head_pos = nil
+    pcall(function()
+        if rbx and type(rbx.local_head) == "function" then
+            local head = rbx.local_head()
+            if head and (type(head.is_valid) ~= "function" or head:is_valid() == true) then
+                head_pos = head:get_position()
             end
-        end)
+        end
+    end)
 
-        if valid then
-            local p = nil
-
-            pcall(function()
-                p =
-                    head:get_position()
-            end)
-
-            if p
-                and p.X ~= nil
-                and p.Y ~= nil
-                and p.Z ~= nil
-            then
-                return {
-                    X = p.X,
-                    Y = p.Y,
-                    Z = p.Z,
-                }
+    local use_fp_muzzle = false
+    if cam_pos and cam_pos.X ~= nil and type(cam_rot) == "table" and #cam_rot >= 9 then
+        if not head_pos or head_pos.X == nil then
+            use_fp_muzzle = true
+        else
+            local dx = (tonumber(head_pos.X) or 0) - (tonumber(cam_pos.X) or 0)
+            local dy = (tonumber(head_pos.Y) or 0) - (tonumber(cam_pos.Y) or 0)
+            local dz = (tonumber(head_pos.Z) or 0) - (tonumber(cam_pos.Z) or 0)
+            if (dx * dx + dy * dy + dz * dz) < 7.8 then
+                use_fp_muzzle = true
             end
         end
     end
 
-    -- Camera only as fallback if Head is temporarily unavailable.
-    local cam = nil
-
-    pcall(function()
-        if aim
-            and type(aim.get_camera_position) == "function"
-        then
-            cam =
-                aim.get_camera_position()
-        end
-    end)
-
-    if cam
-        and cam.X ~= nil
-        and cam.Y ~= nil
-        and cam.Z ~= nil
-    then
+    if use_fp_muzzle then
+        local fx = -(tonumber(cam_rot[3]) or 0)
+        local fy = -(tonumber(cam_rot[6]) or 0)
+        local fz = -(tonumber(cam_rot[9]) or 1)
+        local rx = tonumber(cam_rot[1]) or 1
+        local ry = tonumber(cam_rot[4]) or 0
+        local rz = tonumber(cam_rot[7]) or 0
+        local ux = tonumber(cam_rot[2]) or 0
+        local uy = tonumber(cam_rot[5]) or 1
+        local uz = tonumber(cam_rot[8]) or 0
         return {
-            X = cam.X,
-            Y = cam.Y,
-            Z = cam.Z,
+            X = cam_pos.X + fx * 1.4 - ux * 0.25 + rx * 0.25,
+            Y = cam_pos.Y + fy * 1.4 - uy * 0.25 + ry * 0.25,
+            Z = cam_pos.Z + fz * 1.4 - uz * 0.25 + rz * 0.25,
+        }
+    end
+
+    if head_pos and head_pos.X ~= nil and head_pos.Y ~= nil and head_pos.Z ~= nil then
+        return {
+            X = head_pos.X,
+            Y = head_pos.Y,
+            Z = head_pos.Z,
+        }
+    end
+
+    if cam_pos and cam_pos.X ~= nil and cam_pos.Y ~= nil and cam_pos.Z ~= nil then
+        return {
+            X = cam_pos.X,
+            Y = cam_pos.Y,
+            Z = cam_pos.Z,
         }
     end
 
@@ -14436,11 +14611,11 @@ end
 
 
 function FALLEN_BT_FOV_RADIUS()
-    if key_down(0x02) == true then
-        return 20
+    local base = key_down(0x02) == true and 110 or 150
+    if S.silent_enabled == true then
+        return math.max(base, (tonumber(S.silent_fov) or 180) + 45)
     end
-
-    return 40
+    return base
 end
 
 
@@ -14484,25 +14659,29 @@ function FALLEN_BT_CAPTURE_SHOT_VIEW(force)
 
     FALLEN_BT.vfx_shot_view_last = now
 
-    if not rbx
-        or type(rbx.camera) ~= "function"
-    then
-        return
-    end
-
     local cam = nil
     local cam_pos = nil
     local rot = nil
     local fov = nil
 
-    pcall(function()
-        cam = rbx.camera()
+    if rbx and type(rbx.camera) == "function" then
+        pcall(function() cam = rbx.camera() end)
         if cam then
-            cam_pos = cam:camera_pos()
-            rot = cam:camera_rotation()
-            fov = cam:camera_fov()
+            pcall(function() cam_pos = cam:camera_pos() end)
+            pcall(function() rot = cam:camera_rotation() end)
+            pcall(function() fov = cam:camera_fov() end)
         end
-    end)
+    end
+
+    if (not cam_pos or cam_pos.X == nil) and aim and type(aim.get_camera_position) == "function" then
+        pcall(function() cam_pos = aim.get_camera_position() end)
+    end
+    if (type(rot) ~= "table" or #rot < 9) and aim and type(aim.get_camera_rotation) == "function" then
+        pcall(function() rot = aim.get_camera_rotation() end)
+    end
+    if fov == nil and aim and type(aim.get_camera_fov) == "function" then
+        pcall(function() fov = aim.get_camera_fov() end)
+    end
 
     if not cam_pos
         or type(rot) ~= "table"
@@ -14717,20 +14896,25 @@ function FALLEN_BT_VFX_KIND(inst)
 
     name = string.lower(tostring(name or ""))
 
-    if name == "hole"
-        or name == "metalhole"
-    then
-        return "hole"
-    end
-
-    if name == "bloodpart" then
-        return "bloodpart"
-    end
-
     if name == "casinglarge"
         or name == "casingsmall"
     then
         return "casing"
+    end
+
+    if name == "bloodpart"
+        or string.find(name, "blood", 1, true) ~= nil
+    then
+        return "bloodpart"
+    end
+
+    if name == "hole"
+        or name == "metalhole"
+        or string.sub(name, -4) == "hole"
+        or string.find(name, "bullethole", 1, true) ~= nil
+        or string.find(name, "impact", 1, true) ~= nil
+    then
+        return "hole"
     end
 
     return nil
@@ -14803,7 +14987,7 @@ function FALLEN_BT_VFX_FIND_NEW_IMPACT(
                         local world_dist_sq =
                             dx * dx + dy * dy + dz * dz
 
-                        if world_dist_sq >= 4 then
+                        if world_dist_sq >= 1 then
                             local better = false
 
                             if priority > best_priority then
@@ -14924,6 +15108,75 @@ function FALLEN_BT_PROJECT(pos)
 end
 
 
+function FALLEN_PLAYER_HIT_POLL(now, active_shot, origin)
+    if not players or type(players.get_all) ~= "function" then
+        return
+    end
+
+    if A.hit_poll_last_t == now then
+        return
+    end
+    A.hit_poll_last_t = now
+
+    local ok, list = pcall(players.get_all)
+    if not ok or type(list) ~= "table" then
+        return
+    end
+
+    A.hit_hp_map = A.hit_hp_map or {}
+    local hp_map = A.hit_hp_map
+    local gun_held = type(FALLEN_LOCAL_HOLDING_GUN) ~= "function" or FALLEN_LOCAL_HOLDING_GUN() == true
+
+    local best_hit = nil
+    local best_dist_sq = nil
+    local cx, cy = FALLEN_HITFX_FOV_CENTER()
+    local max_r = (S.silent_enabled == true) and math.max(180, (tonumber(S.silent_fov) or 180) + 60) or 220
+
+    for _, p in ipairs(list) do
+        if p and not p.is_self and p.health ~= nil then
+            local k = tostring(p.address or p.player_addr or p.character_addr or p.name or "")
+            if k ~= "" then
+                local cur_hp = tonumber(p.health) or 0
+                local prev_hp = hp_map[k]
+                hp_map[k] = cur_hp
+
+                if active_shot
+                    and gun_held
+                    and prev_hp ~= nil
+                    and prev_hp - cur_hp >= 1
+                    and cur_hp >= 0
+                then
+                    local pos = p.head_pos or p.position
+                    if pos and pos.X ~= nil and pos.Y ~= nil and pos.Z ~= nil then
+                        local scr = FALLEN_BT_PROJECT(pos)
+                        if scr and scr.X and scr.Y and cx and cy then
+                            local dx = scr.X - cx
+                            local dy = scr.Y - cy
+                            local dsq = dx * dx + dy * dy
+                            if dsq <= max_r * max_r and (best_dist_sq == nil or dsq < best_dist_sq) then
+                                best_dist_sq = dsq
+                                best_hit = { X = pos.X, Y = pos.Y, Z = pos.Z }
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    if best_hit then
+        if S.hit_effect_enabled == true and (now - (tonumber(A.last_hitfx_spawn) or 0)) > 0.05 then
+            FALLEN_HITFX_ADD(best_hit)
+            A.last_hitfx_spawn = now
+        end
+        if S.bullet_tracer_enabled == true and origin and (now - (tonumber(A.last_bt_spawn) or 0)) > 0.04 then
+            FALLEN_BT_ADD(origin, best_hit)
+            A.last_bt_spawn = now
+            FALLEN_BT.pending_ray_at = nil
+        end
+    end
+end
+
 function FALLEN_BT_SHOT_TICK()
     local enabled =
         S.bullet_tracer_enabled == true
@@ -14932,6 +15185,7 @@ function FALLEN_BT_SHOT_TICK()
     if not enabled then
         if FALLEN_BT.vfx_runtime_active == true then
             FALLEN_BT.vfx_seen = {}
+            FALLEN_BT.vfx_seen_init = false
             FALLEN_BT.vfx_prev_lmb = false
             FALLEN_BT.vfx_watch_until = 0
             FALLEN_BT.vfx_shot_time = nil
@@ -14939,6 +15193,7 @@ function FALLEN_BT_SHOT_TICK()
             FALLEN_BT.vfx_shot_view_last = 0
             FALLEN_BT.vfx_idle_scan_last = 0
             FALLEN_BT.vfx_scan_generation = nil
+            FALLEN_BT.pending_ray_at = nil
         end
 
         FALLEN_BT.vfx_runtime_active = false
@@ -14949,8 +15204,8 @@ function FALLEN_BT_SHOT_TICK()
 
     local now = tick()
     local lmb =
-        key_down(VK_LBUTTON)
-        == true
+        (S.visible ~= true)
+        and key_down(VK_LBUTTON) == true
 
     local watch_until =
         tonumber(
@@ -14961,6 +15216,7 @@ function FALLEN_BT_SHOT_TICK()
     if not lmb
         and now >= watch_until
     then
+        FALLEN_PLAYER_HIT_POLL(now, false, nil)
         if now
             - (
                 tonumber(
@@ -14968,26 +15224,23 @@ function FALLEN_BT_SHOT_TICK()
                 )
                 or 0
             )
-            >= 2.0
+            >= 0.50
         then
             local current, generation =
                 FALLEN_BT_VFX_SCAN(
-                    2.0,
+                    0.50,
                     true
                 )
 
-            FALLEN_BT.vfx_seen =
-                current
-
-            FALLEN_BT.vfx_scan_generation =
-                generation
-
-            FALLEN_BT.vfx_idle_scan_last =
-                now
+            FALLEN_BT.vfx_seen = current
+            FALLEN_BT.vfx_seen_init = true
+            FALLEN_BT.vfx_scan_generation = generation
+            FALLEN_BT.vfx_idle_scan_last = now
         end
 
         FALLEN_BT.vfx_prev_lmb = false
         FALLEN_BT.vfx_shot_time = nil
+        FALLEN_BT.pending_ray_at = nil
 
         if #FALLEN_BT.vfx_shot_views > 0 then
             FALLEN_BT.vfx_shot_views = {}
@@ -15000,17 +15253,30 @@ function FALLEN_BT_SHOT_TICK()
     if lmb
         and FALLEN_BT.vfx_prev_lmb ~= true
     then
+        if FALLEN_BT.vfx_seen_init ~= true then
+            local init_snap, init_gen = FALLEN_BT_VFX_SCAN(0.015, true)
+            FALLEN_BT.vfx_seen = init_snap or {}
+            FALLEN_BT.vfx_seen_init = true
+            FALLEN_BT.vfx_scan_generation = init_gen
+        end
         FALLEN_BT.vfx_shot_time = now
         FALLEN_BT.vfx_watch_until = now + 1.00
+        FALLEN_BT.pending_ray_at = now + 0.085
         FALLEN_BT_CAPTURE_SHOT_VIEW(true)
 
     elseif lmb then
         FALLEN_BT.vfx_shot_time = now
         FALLEN_BT.vfx_watch_until = now + 1.00
+        if not FALLEN_BT.pending_ray_at and (now - (tonumber(A.last_bt_spawn) or 0)) >= 0.12 then
+            FALLEN_BT.pending_ray_at = now + 0.085
+        end
         FALLEN_BT_CAPTURE_SHOT_VIEW(false)
     end
 
     FALLEN_BT.vfx_prev_lmb = lmb
+
+    local origin = FALLEN_BT_ORIGIN()
+    FALLEN_PLAYER_HIT_POLL(now, true, origin)
 
     -- Heavy Workspace/VFX traversal is capped at 25 Hz during fire.
     -- The shared generation lets Tracer + HitFX consume the same scan once.
@@ -15020,52 +15286,49 @@ function FALLEN_BT_SHOT_TICK()
             true
         )
 
+    local impact = nil
     if generation ~= nil
-        and generation
-            == FALLEN_BT.vfx_scan_generation
+        and generation ~= FALLEN_BT.vfx_scan_generation
     then
-        return
+        local previous = FALLEN_BT.vfx_seen or {}
+        FALLEN_BT.vfx_scan_generation = generation
+        FALLEN_BT.vfx_seen = current
+
+        if origin then
+            local shot_age = now - (tonumber(FALLEN_BT.vfx_shot_time) or now)
+            impact = FALLEN_BT_VFX_FIND_NEW_IMPACT(previous, current, origin, shot_age)
+        end
     end
 
-    local previous =
-        FALLEN_BT.vfx_seen
-        or {}
-
-    FALLEN_BT.vfx_scan_generation =
-        generation
-
-    FALLEN_BT.vfx_seen =
-        current
-
-    local origin =
-        FALLEN_BT_ORIGIN()
-
-    if not origin then
-        return
-    end
-
-    local shot_age =
-        now
-        - (
-            tonumber(
-                FALLEN_BT.vfx_shot_time
-            )
-            or now
-        )
-
-    local impact =
-        FALLEN_BT_VFX_FIND_NEW_IMPACT(
-            previous,
-            current,
-            origin,
-            shot_age
-        )
-
-    if impact then
-        FALLEN_BT_ADD(
-            origin,
-            impact
-        )
+    if impact and origin then
+        FALLEN_BT_ADD(origin, impact)
+        A.last_bt_spawn = now
+        FALLEN_BT.pending_ray_at = nil
+    elseif FALLEN_BT.pending_ray_at
+        and now >= FALLEN_BT.pending_ray_at
+        and (now - (tonumber(A.last_bt_spawn) or 0)) >= 0.08
+        and origin
+        and (type(FALLEN_LOCAL_HOLDING_GUN) ~= "function" or FALLEN_LOCAL_HOLDING_GUN() == true)
+    then
+        -- Fallback shot ray along crosshair when no Workspace/VFX hole or HP drop fired within 85ms.
+        FALLEN_BT.pending_ray_at = nil
+        local cam_pos, cam_rot = nil, nil
+        pcall(function()
+            if aim and aim.get_camera_position then cam_pos = aim.get_camera_position() end
+            if aim and aim.get_camera_rotation then cam_rot = aim.get_camera_rotation() end
+        end)
+        if cam_pos and cam_pos.X ~= nil and type(cam_rot) == "table" and #cam_rot >= 9 then
+            local fx = -(tonumber(cam_rot[3]) or 0)
+            local fy = -(tonumber(cam_rot[6]) or 0)
+            local fz = -(tonumber(cam_rot[9]) or 1)
+            FALLEN_BT_ADD(origin, {
+                X = cam_pos.X + fx * 180,
+                Y = cam_pos.Y + fy * 180,
+                Z = cam_pos.Z + fz * 180,
+                auto_prediction = false,
+            })
+            A.last_bt_spawn = now
+        end
     end
 end
 
@@ -16790,8 +17053,9 @@ function FALLEN_HITFX_VFX_KIND(
             )
         )
 
-    -- Hit Effects are STRICTLY BloodPart-only.
-    if name == "bloodpart" then
+    if name == "bloodpart"
+        or string.find(name, "blood", 1, true) ~= nil
+    then
         return "bloodpart"
     end
 
@@ -16800,12 +17064,11 @@ end
 
 
 function FALLEN_HITFX_FOV_RADIUS()
-    -- Hidden validation FOV.
-    if key_down(0x02) == true then
-        return 20
+    local base = key_down(0x02) == true and 110 or 150
+    if S.silent_enabled == true then
+        return math.max(base, (tonumber(S.silent_fov) or 180) + 45)
     end
-
-    return 40
+    return base
 end
 
 
@@ -16866,25 +17129,29 @@ function FALLEN_HITFX_CAPTURE_SHOT_VIEW(force)
 
     FALLEN_HITFX.vfx_shot_view_last = now
 
-    if not rbx
-        or type(rbx.camera) ~= "function"
-    then
-        return
-    end
-
     local cam = nil
     local cam_pos = nil
     local rot = nil
     local fov = nil
 
-    pcall(function()
-        cam = rbx.camera()
+    if rbx and type(rbx.camera) == "function" then
+        pcall(function() cam = rbx.camera() end)
         if cam then
-            cam_pos = cam:camera_pos()
-            rot = cam:camera_rotation()
-            fov = cam:camera_fov()
+            pcall(function() cam_pos = cam:camera_pos() end)
+            pcall(function() rot = cam:camera_rotation() end)
+            pcall(function() fov = cam:camera_fov() end)
         end
-    end)
+    end
+
+    if (not cam_pos or cam_pos.X == nil) and aim and type(aim.get_camera_position) == "function" then
+        pcall(function() cam_pos = aim.get_camera_position() end)
+    end
+    if (type(rot) ~= "table" or #rot < 9) and aim and type(aim.get_camera_rotation) == "function" then
+        pcall(function() rot = aim.get_camera_rotation() end)
+    end
+    if fov == nil and aim and type(aim.get_camera_fov) == "function" then
+        pcall(function() fov = aim.get_camera_fov() end)
+    end
 
     if not cam_pos
         or type(rot) ~= "table"
@@ -17123,6 +17390,7 @@ function FALLEN_HITFX_VFX_TICK()
     if not enabled then
         if FALLEN_HITFX.vfx_runtime_active == true then
             FALLEN_HITFX.vfx_seen = {}
+            FALLEN_HITFX.vfx_seen_init = false
             FALLEN_HITFX.vfx_prev_lmb = false
             FALLEN_HITFX.vfx_watch_until = 0
             FALLEN_HITFX.vfx_shot_time = nil
@@ -17140,8 +17408,8 @@ function FALLEN_HITFX_VFX_TICK()
 
     local now = tick()
     local lmb =
-        key_down(VK_LBUTTON)
-        == true
+        (S.visible ~= true)
+        and key_down(VK_LBUTTON) == true
 
     local watch_until =
         tonumber(
@@ -17155,6 +17423,7 @@ function FALLEN_HITFX_VFX_TICK()
     if not lmb
         and now >= watch_until
     then
+        FALLEN_PLAYER_HIT_POLL(now, false, nil)
         if now
             - (
                 tonumber(
@@ -17162,22 +17431,18 @@ function FALLEN_HITFX_VFX_TICK()
                 )
                 or 0
             )
-            >= 2.0
+            >= 0.50
         then
             local current, generation =
                 FALLEN_BT_VFX_SCAN(
-                    2.0,
+                    0.50,
                     tracer_needs_holes
                 )
 
-            FALLEN_HITFX.vfx_seen =
-                current
-
-            FALLEN_HITFX.vfx_scan_generation =
-                generation
-
-            FALLEN_HITFX.vfx_idle_scan_last =
-                now
+            FALLEN_HITFX.vfx_seen = current
+            FALLEN_HITFX.vfx_seen_init = true
+            FALLEN_HITFX.vfx_scan_generation = generation
+            FALLEN_HITFX.vfx_idle_scan_last = now
         end
 
         FALLEN_HITFX.vfx_prev_lmb = false
@@ -17194,6 +17459,12 @@ function FALLEN_HITFX_VFX_TICK()
     if lmb
         and FALLEN_HITFX.vfx_prev_lmb ~= true
     then
+        if FALLEN_HITFX.vfx_seen_init ~= true then
+            local init_snap, init_gen = FALLEN_BT_VFX_SCAN(0.015, tracer_needs_holes)
+            FALLEN_HITFX.vfx_seen = init_snap or {}
+            FALLEN_HITFX.vfx_seen_init = true
+            FALLEN_HITFX.vfx_scan_generation = init_gen
+        end
         FALLEN_HITFX.vfx_shot_time = now
         FALLEN_HITFX.vfx_watch_until = now + 1.00
         FALLEN_HITFX_CAPTURE_SHOT_VIEW(true)
@@ -17205,6 +17476,8 @@ function FALLEN_HITFX_VFX_TICK()
     end
 
     FALLEN_HITFX.vfx_prev_lmb = lmb
+
+    FALLEN_PLAYER_HIT_POLL(now, true, FALLEN_BT_ORIGIN())
 
     local current, generation =
         FALLEN_BT_VFX_SCAN(
@@ -17249,6 +17522,7 @@ function FALLEN_HITFX_VFX_TICK()
         FALLEN_HITFX_ADD(
             impact_pos
         )
+        A.last_hitfx_spawn = now
     end
 end
 
