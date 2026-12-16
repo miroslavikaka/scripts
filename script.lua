@@ -379,13 +379,6 @@ do
             -- Never contact an endpoint known to return 403/404/HTML.
             -- Previously cached images remain usable even if blacklisted.
             if cache.is_blocked(url) then return nil end
-            if not file and _G.FALLEN_IMAGE_PRELOAD_DONE ~= true then
-                file = cache.download(url, url)
-            end
-            if file then
-                local ok, handle = pcall(load_file, file)
-                if ok and handle then return handle end
-            end
             return network_load_image(url)
         end
     end
@@ -1801,6 +1794,8 @@ local function rounded_fill(x, y, w, h, r, c)
     r = math.floor(clamp(r or 0, 0, math.min(w, h) * 0.5))
     if r <= 0 then
         fill(x, y, w, h, c)
+    elseif (c[4] or 1) * MENU_RENDER_ALPHA >= 0.995 then
+        rounded_fill_opaque(x, y, w, h, r, c)
     else
         rounded_fill_alpha_safe(x, y, w, h, r, c)
     end
@@ -5161,7 +5156,8 @@ local function toggle_row(mx, my, clicked, x, y, w, label, key, extra)
         end
 
         if type(FALLEN_SILENT_UI_VALUE_CHANGED) == "function" then
-            FALLEN_SILENT_UI_VALUE_CHANGED(
+            pcall(
+                FALLEN_SILENT_UI_VALUE_CHANGED,
                 key,
                 value
             )
@@ -8478,7 +8474,8 @@ local function draw_world_color_picker(mx, my, clicked, lmb)
             math.floor(sv_h + 0.5)
         )
 
-    for xx = 0, smooth_w - 1 do
+    for xx = 0, smooth_w - 1, 3 do
+        local step_w = math.min(3, smooth_w - xx)
         local sat =
             smooth_w > 1
             and (xx / (smooth_w - 1))
@@ -8494,13 +8491,14 @@ local function draw_world_color_picker(mx, my, clicked, lmb)
         fill(
             sv_x + xx,
             sv_y,
-            1,
+            step_w,
             smooth_h,
             { r, g, b, 1 }
         )
     end
 
-    for yy = 0, smooth_h - 1 do
+    for yy = 0, smooth_h - 1, 3 do
+        local step_h = math.min(3, smooth_h - yy)
         local black_alpha =
             smooth_h > 1
             and (yy / (smooth_h - 1))
@@ -8511,7 +8509,7 @@ local function draw_world_color_picker(mx, my, clicked, lmb)
                 sv_x,
                 sv_y + yy,
                 smooth_w,
-                1,
+                step_h,
                 { 0, 0, 0, black_alpha }
             )
         end
@@ -8601,7 +8599,8 @@ local function draw_world_color_picker(mx, my, clicked, lmb)
             math.floor(sv_w + 0.5)
         )
 
-    for xx = 0, hue_width - 1 do
+    for xx = 0, hue_width - 1, 3 do
+        local step_w = math.min(3, hue_width - xx)
         local h0 =
             hue_width > 1
             and (xx / (hue_width - 1))
@@ -8617,7 +8616,7 @@ local function draw_world_color_picker(mx, my, clicked, lmb)
         fill(
             sv_x + xx,
             hue_y,
-            1,
+            step_w,
             hue_h,
             { r, g, b, 1 }
         )
@@ -8701,7 +8700,8 @@ local function draw_world_color_picker(mx, my, clicked, lmb)
             math.floor(sv_w + 0.5)
         )
 
-    for xx = 0, alpha_width - 1 do
+    for xx = 0, alpha_width - 1, 3 do
+        local step_w = math.min(3, alpha_width - xx)
         local a =
             alpha_width > 1
             and (xx / (alpha_width - 1))
@@ -8710,7 +8710,7 @@ local function draw_world_color_picker(mx, my, clicked, lmb)
         fill(
             sv_x + xx,
             alpha_y,
-            1,
+            step_w,
             alpha_h,
             {
                 current[1],
@@ -10285,39 +10285,59 @@ end
 local function fap_read_velocity_addr(addr)
     local out = nil
 
-    -- Same raw AssemblyLinearVelocity path as the pasted Aimbot.
     pcall(function()
-        if addr
-            and addr ~= 0
-            and memory
-            and memory.read_ptr
-            and memory.read_vec3
-            and memory.offsets
-        then
+        if addr and addr ~= 0 then
+            local valid =
+                not (memory and memory.is_valid)
+                or memory.is_valid(addr)
+
+            if not valid then
+                return
+            end
+
             local inst =
                 rbx
                 and rbx.instance
                 and rbx.instance(addr)
                 or nil
 
-            local iaddr =
-                (inst and inst.addr)
-                or addr
+            if inst and type(inst.get_velocity) == "function" then
+                local v = inst:get_velocity()
+                if fap_vec3_valid(v) then
+                    out = v
+                    return
+                end
+            end
 
-            local prim =
-                memory.read_ptr(
-                    iaddr
-                    + memory.offsets.Primitive
-                )
-
-            if prim
-                and prim ~= 0
+            if memory
+                and memory.read_ptr
+                and memory.read_vec3
+                and memory.offsets
             then
-                out =
-                    memory.read_vec3(
-                        prim
-                        + memory.offsets.AssemblyLinearVelocity
+                local iaddr =
+                    (inst and inst.addr)
+                    or addr
+
+                if memory.is_valid and not memory.is_valid(iaddr) then
+                    return
+                end
+
+                local prim =
+                    memory.read_ptr(
+                        iaddr
+                        + memory.offsets.Primitive
                     )
+
+                if prim
+                    and prim ~= 0
+                    and (not memory.is_valid or memory.is_valid(prim))
+                then
+                    out =
+                        memory.read_vec3(
+                            prim
+                            + memory.offsets.AssemblyLinearVelocity
+                        )
+                end
             end
         end
     end)
@@ -10809,7 +10829,7 @@ local function fap_valid_target(p)
         and (
             tonumber(p.health)
             or 0
-        ) <= 1
+        ) <= 0
     then
         return false
     end
@@ -11111,6 +11131,13 @@ local FALLEN_RCS = (function()
                 end
             end
         end
+        if Windows and type(Windows.GetMousePos) == "function" then
+            local ok, a, b = pcall(Windows.GetMousePos)
+            if ok then
+                local x, y = read_xy(a, b)
+                if x then return x, y end
+            end
+        end
         return nil
     end
     local function screen_size()
@@ -11143,11 +11170,11 @@ local FALLEN_RCS = (function()
     end
     local function get_angles_from_matrix(mat)
         if not mat then return nil end
-        local ok, f7, f8, f9 = pcall(function()
-            return tonumber(mat[7]), tonumber(mat[8]), tonumber(mat[9])
+        local ok, m3, m6, m9 = pcall(function()
+            return tonumber(mat[3]), tonumber(mat[6]), tonumber(mat[9])
         end)
-        if not ok or not f7 or not f8 or not f9 then return nil end
-        local fx, fy, fz = -f7, -f8, -f9
+        if not ok or not m3 or not m6 or not m9 then return nil end
+        local fx, fy, fz = -m3, -m6, -m9
         local len = math.sqrt(fx * fx + fy * fy + fz * fz)
         if len < 0.001 then return nil end
         local pitch = math.deg(math.asin(bound(fy / len, -1, 1)))
@@ -12280,7 +12307,7 @@ function FALLEN_SILENT_SET_ENABLED(
         value
 
     local sa =
-        FALLEN_SILENT_SECTION()
+        FALLEN_SILENT_LIVE_SECTION()
 
     if not sa then
         return
@@ -12342,30 +12369,6 @@ function FALLEN_SILENT_SET_MAGIC_BULLET(
     FALLEN_SILENT_WRITE_FIELD(
         "magic_bullet",
         value
-    )
-end
-
-
-function FALLEN_SILENT_SET_TARGET_PART(
-    value
-)
-    local part =
-        tostring(
-            value
-            or "Head"
-        )
-
-    local index = 0
-
-    if part == "Torso" then
-        index = 1
-    elseif part == "Feet" then
-        index = 2
-    end
-
-    FALLEN_SILENT_WRITE_FIELD(
-        "target_part",
-        index
     )
 end
 
@@ -12998,70 +13001,75 @@ function FALLEN_SILENT_TICK()
         return
     end
 
-    -- Fixed Raycast method + selected Hold/Toggle keybind mode.
-    pcall(function()
-        sa.method =
-            2
-    end)
-
-    FALLEN_SILENT_FORCE_HOLD()
-
-    -- Shared input engine owns the active state for both bind modes.
-    -- Keep the stock keybind mirror in sync with the selected mode.
     local bind_vk =
         math.floor(
             tonumber(S.silent_key)
             or 0
         )
 
-    local physically_down =
+    local master_on =
+        S.silent_enabled == true
+
+    local should_active =
+        false
+
+    local toggle_latch =
         false
 
     if bind_vk > 0 then
-        physically_down = FALLEN_BIND_ACTIVE("silent")
+        local phys = FALLEN_BIND_ACTIVE("silent")
+        should_active = master_on and phys
+        toggle_latch = (S.silent_bind_mode == "Toggle") and should_active or false
     else
-        A.bind_latch_silent = false
+        -- key == 0 ("None"): always active when master toggle is ON.
+        should_active = master_on
+        toggle_latch = master_on
+        A.bind_latch_silent = master_on
         A.bind_prev_silent = false
+    end
+
+    if A.silent_method_synced ~= true then
+        pcall(function()
+            sa.method = 2
+        end)
+        A.silent_method_synced = true
+    end
+
+    local want_km = (bind_vk <= 0 or S.silent_bind_mode == "Toggle") and 1 or 0
+    if A.silent_last_km ~= want_km then
+        FALLEN_SILENT_WRITE_FIELD("key_mode", want_km)
+        A.silent_last_km = want_km
+    end
+
+    if A.silent_api_last_enabled ~= master_on then
+        if cheat and type(cheat.enable) == "function" then
+            pcall(cheat.enable, "silent_aim", master_on)
+        end
+        pcall(function() sa.enabled = master_on end)
+        A.silent_api_last_enabled = master_on
+    elseif S.visible then
+        pcall(function()
+            sa.enabled = master_on
+            sa.magic_bullet = S.silent_magic_bullet == true
+        end)
     end
 
     if cheat and cheat.keybinds then
         local cache = FALLEN_SILENT_KEYBIND_CACHE()
         if cache then
             local kb = cheat.keybinds
-
             for i = 1, #cache.toggled do
                 local raw = cache.toggled[i]
-                local latch = S.silent_bind_mode == "Toggle" and physically_down or false
-                pcall(function() kb[raw] = latch end)
+                pcall(function() kb[raw] = toggle_latch end)
             end
-
             for i = 1, #cache.active do
                 local raw = cache.active[i]
-                pcall(function() kb[raw] = physically_down end)
+                pcall(function() kb[raw] = should_active end)
             end
         end
     end
 
-    -- While our custom menu is open, our switches are authoritative.
-    -- This does not change the selected bind mode.
-    if S.visible then
-        pcall(function()
-            sa.enabled =
-                S.silent_enabled == true
-        end)
-
-        pcall(function()
-            sa.magic_bullet =
-                S.silent_magic_bullet == true
-        end)
-    end
-
-    -- Keep the explicit Silent FOV gate pinned.
-    FALLEN_SILENT_SET_FOV_ENABLED(
-        S.silent_fov_enabled == true
-    )
-
-    -- Silent target selection uses the radius from OUR Silent FOV.
+    local want_fov_en = S.silent_fov_enabled == true
     local silent_runtime_fov =
         math.floor(
             clamp(
@@ -13073,50 +13081,37 @@ function FALLEN_SILENT_TICK()
             + 0.5
         )
 
-    pcall(function()
-        sa.fov =
-            silent_runtime_fov
-    end)
-
-    -- Make the built-in FOV visual match OUR Silent FOV exactly:
-    -- same radius and same color picker value.
-    if S.silent_fov_enabled == true then
-        FALLEN_SYNC_STOCK_FOV_VISUAL(
-            silent_runtime_fov,
-            FALLEN_SILENT_FOV_COLOR()
-        )
+    if A.silent_last_fov_en ~= want_fov_en then
+        FALLEN_SILENT_SET_FOV_ENABLED(want_fov_en)
+        A.silent_last_fov_en = want_fov_en
     end
 
-    -- When the menu is closed, keep our UI cache following the stock cheat
-    -- instead of overwriting the stock cheat with stale S.* values.
+    if A.silent_last_fov ~= silent_runtime_fov or want_fov_en then
+        if A.silent_last_fov ~= silent_runtime_fov then
+            pcall(function()
+                sa.fov = silent_runtime_fov
+            end)
+            A.silent_last_fov = silent_runtime_fov
+        end
+        if want_fov_en then
+            FALLEN_SYNC_STOCK_FOV_VISUAL(
+                silent_runtime_fov,
+                FALLEN_SILENT_FOV_COLOR()
+            )
+        end
+    end
+
     if not S.visible then
-        FALLEN_SILENT_SYNC_UI_FROM_LIVE()
+        local now = tick()
+        if now - (tonumber(A.silent_last_live_sync) or 0) >= 0.5 then
+            A.silent_last_live_sync = now
+            FALLEN_SILENT_SYNC_UI_FROM_LIVE()
+        end
     end
 end
 
 function FALLEN_CUSTOM_FOV_CENTER()
-    -- Use the SAME mouse_pos() helper that the Fallen menu/weather already uses.
-    -- It returns the mouse in the same client-space coordinates as Drawing.
-    if type(mouse_pos) == "function" then
-        local ok, mx, my =
-            pcall(
-                mouse_pos
-            )
-
-        if ok then
-            mx =
-                tonumber(mx)
-
-            my =
-                tonumber(my)
-
-            if mx and my then
-                return mx, my
-            end
-        end
-    end
-
-    -- Fallback: game crosshair position.
+    -- Primary: game crosshair position (camera center in first-person / aim lock).
     if type(crosshair_pos) == "function" then
         local ok, c =
             pcall(
@@ -13138,8 +13133,24 @@ function FALLEN_CUSTOM_FOV_CENTER()
                     or c[2]
                 )
 
-            if x and y then
+            if x and y and (x ~= 0 or y ~= 0) then
                 return x, y
+            end
+        end
+    end
+
+    -- Fallback: mouse cursor in client coordinates.
+    if type(mouse_pos) == "function" then
+        local ok, mx, my =
+            pcall(
+                mouse_pos
+            )
+
+        if ok then
+            mx = tonumber(mx)
+            my = tonumber(my)
+            if mx and my then
+                return mx, my
             end
         end
     end
@@ -13395,9 +13406,9 @@ function FALLEN_DRAW_ONE_CUSTOM_FOV(
         local total_spread =
             spread * 3.0
 
-        for layer = 0, 27 do
+        for layer = 0, 7 do
             local t =
-                layer / 27
+                layer / 7
 
             local falloff =
                 1 - t
@@ -13411,7 +13422,7 @@ function FALLEN_DRAW_ONE_CUSTOM_FOV(
                 * strength
                 * falloff
                 * falloff
-                * 0.20
+                * 0.42
 
             FALLEN_CUSTOM_DRAW_CIRCLE(
                 cx,
@@ -13875,20 +13886,24 @@ function FALLEN_BT_WEAPON_READY()
 
     FALLEN_BT.weapon_ready_last = now
 
-    if type(fap_detect_weapon) ~= "function" then
-        FALLEN_BT.weapon_ready_cache = false
-        return false
+    local ready = false
+
+    if type(fap_detect_weapon) == "function" then
+        local weapon = nil
+        pcall(function()
+            weapon = fap_detect_weapon()
+        end)
+        ready = weapon ~= nil and tostring(weapon) ~= ""
     end
 
-    local weapon = nil
-
-    pcall(function()
-        weapon = fap_detect_weapon()
-    end)
-
-    local ready =
-        weapon ~= nil
-        and tostring(weapon) ~= ""
+    if not ready and players and type(players.get_local) == "function" then
+        pcall(function()
+            local lp = players.get_local()
+            if lp and (lp.has_gun == true or (lp.tool and lp.tool ~= "")) then
+                ready = true
+            end
+        end)
+    end
 
     FALLEN_BT.weapon_ready_cache = ready
 
@@ -14025,20 +14040,28 @@ function FALLEN_BT_VFX_SCAN(
 
     local out = {}
     local queue = shared.queue
+    shared.depths = shared.depths or {}
+    local depths = shared.depths
 
     -- Reuse the traversal array instead of allocating a new queue.
     for i = 1, tonumber(shared.queue_used) or 0 do
         queue[i] = nil
+        depths[i] = nil
     end
 
     local qi = 1
     local qn = 1
+    local visited = 0
     queue[1] = root
+    depths[1] = 0
 
-    while qi <= qn do
+    while qi <= qn and visited < 350 do
         local inst = queue[qi]
+        local d = depths[qi] or 0
         queue[qi] = nil
+        depths[qi] = nil
         qi = qi + 1
+        visited = visited + 1
 
         if inst then
             local name = nil
@@ -14052,43 +14075,48 @@ function FALLEN_BT_VFX_SCAN(
                     tostring(name or "")
                 )
 
-            local relevant =
-                name == "bloodpart"
-                or (
-                    wanted_mode == "full"
-                    and (
-                        name == "hole"
-                        or name == "metalhole"
-                    )
-                )
-
-            if relevant then
-                local addr = inst.addr
-
-                if addr
-                    and addr ~= 0
-                then
-                    out[tostring(addr)] = inst
-                end
-
-                -- Relevant VFX nodes are already the objects we need.
-                -- Their internal children are only used later by POSITION()
-                -- when necessary, so do not recursively scan inside them.
+            if name == "vms"
+                or name == "viewmodel"
+                or name == "viewmodels"
+                or name == "camera"
+            then
+                -- Never traverse first-person viewmodel rigs inside VFX.
             else
-                local children = nil
+                local relevant =
+                    name == "bloodpart"
+                    or (
+                        wanted_mode == "full"
+                        and (
+                            name == "hole"
+                            or name == "metalhole"
+                        )
+                    )
 
-                pcall(function()
-                    children = inst:get_children()
-                end)
+                if relevant then
+                    local addr = inst.addr
 
-                if type(children) == "table" then
-                    -- Newer children tend to be at the end; enqueue them first.
-                    for i = #children, 1, -1 do
-                        local child = children[i]
+                    if addr
+                        and addr ~= 0
+                    then
+                        out[tostring(addr)] = inst
+                    end
+                elseif d < 4 then
+                    local children = nil
 
-                        if child then
-                            qn = qn + 1
-                            queue[qn] = child
+                    pcall(function()
+                        children = inst:get_children()
+                    end)
+
+                    if type(children) == "table" then
+                        -- Newer children tend to be at the end; enqueue them first.
+                        for i = #children, 1, -1 do
+                            local child = children[i]
+
+                            if child then
+                                qn = qn + 1
+                                queue[qn] = child
+                                depths[qn] = d + 1
+                            end
                         end
                     end
                 end
@@ -14905,11 +14933,11 @@ function FALLEN_BT_SHOT_TICK()
                 )
                 or 0
             )
-            >= 0.25
+            >= 2.0
         then
             local current, generation =
                 FALLEN_BT_VFX_SCAN(
-                    0.25,
+                    2.0,
                     true
                 )
 
@@ -15335,19 +15363,19 @@ function FALLEN_BT_DRAW_LAVA(
                     0.06
                     + (0.015 - 0.06) * center_mix
 
-                for g = 35, 1, -1 do
-                    local gt = g / 35
+                for g = 5, 1, -1 do
+                    local gt = g / 5
 
                     local glow_width =
                         core_thick
-                        + 0.55
-                        + g * 0.18
+                        + 1.0
+                        + g * 1.45
 
                     local glow_alpha =
                         alpha
                         * (
-                            0.020
-                            + (1 - gt) * 0.018
+                            0.09
+                            + (1 - gt) * 0.11
                         )
 
                     DrawLine(
@@ -16422,7 +16450,7 @@ function FALLEN_HITFX_DRAW_FALLEN(
 
         local frame = math.floor(clamp(out * 15, 0, 15))
         local s = size * (1.45 + 0.30 * out)
-        FALLEN_HITFX_DRAW_SHEET_FRAME(
+        local drawn = FALLEN_HITFX_DRAW_SHEET_FRAME(
             handle,
             frame,
             4,
@@ -16438,6 +16466,27 @@ function FALLEN_HITFX_DRAW_FALLEN(
             s * 0.18
         )
 
+        if not drawn then
+            local rays = 8
+            local inner = size * (0.12 + 0.35 * out)
+            local outer = size * (0.45 + 0.85 * out)
+            for k = 1, rays do
+                local ang = (k / rays) * math.pi * 2 + (seed or 0) * 0.1
+                DrawLine(
+                    sx + math.cos(ang) * inner,
+                    sy + math.sin(ang) * inner,
+                    sx + math.cos(ang) * outer,
+                    sy + math.sin(ang) * outer,
+                    col[1], col[2], col[3],
+                    alpha * fade,
+                    1.8
+                )
+            end
+            if type(DrawCircleFilled) == "function" then
+                DrawCircleFilled(sx, sy, math.max(1.5, size * 0.16 * fade), 1, 1, 1, alpha * 0.9 * fade)
+            end
+        end
+
     elseif kind == 2 then
         local handle = FALLEN_HITFX_IMAGE(
             "hitfx_smokering_sheet",
@@ -16446,7 +16495,7 @@ function FALLEN_HITFX_DRAW_FALLEN(
 
         local frame = math.floor(clamp(out * 15, 0, 15))
         local s = size * (1.20 + 2.75 * out)
-        FALLEN_HITFX_DRAW_SHEET_FRAME(
+        local drawn = FALLEN_HITFX_DRAW_SHEET_FRAME(
             handle,
             frame,
             4,
@@ -16461,6 +16510,12 @@ function FALLEN_HITFX_DRAW_FALLEN(
             alpha * 0.95 * fade,
             s * 0.22
         )
+
+        if not drawn and type(DrawCircle) == "function" then
+            local r = size * (0.35 + 1.15 * out)
+            DrawCircle(sx, sy, r, col[1], col[2], col[3], alpha * 0.85 * fade, 2.2)
+            DrawCircle(sx, sy, r * 0.72, col[1], col[2], col[3], alpha * 0.45 * fade, 1.4)
+        end
 
     elseif kind == 3 then
         local handle = FALLEN_HITFX_IMAGE(
@@ -16481,7 +16536,7 @@ function FALLEN_HITFX_DRAW_FALLEN(
             if k % 2 == 1 then
                 rr, gg, bb = 1.0, 0.22, 0.86
             end
-            FALLEN_HITFX_DRAW_SHEET_FRAME(
+            local drawn = FALLEN_HITFX_DRAW_SHEET_FRAME(
                 handle,
                 frame,
                 4,
@@ -16496,6 +16551,9 @@ function FALLEN_HITFX_DRAW_FALLEN(
                 alpha * 0.92 * fade,
                 ps * 0.20
             )
+            if not drawn and type(DrawCircleFilled) == "function" then
+                DrawCircleFilled(px, py, math.max(1.5, ps * 0.24 * fade), rr, gg, bb, alpha * 0.9 * fade)
+            end
         end
 
     elseif kind == 4 then
@@ -16506,7 +16564,7 @@ function FALLEN_HITFX_DRAW_FALLEN(
 
         local frame = math.floor(clamp(out * 15, 0, 15))
         local s = size * (1.45 + 0.30 * out)
-        FALLEN_HITFX_DRAW_SHEET_FRAME(
+        local drawn = FALLEN_HITFX_DRAW_SHEET_FRAME(
             handle,
             frame,
             4,
@@ -16522,6 +16580,18 @@ function FALLEN_HITFX_DRAW_FALLEN(
             s * 0.18
         )
 
+        if not drawn then
+            local arm = size * (0.35 + 0.55 * out)
+            local rot = out * 0.9
+            for k = 0, 3 do
+                local ang = rot + k * (math.pi * 0.5)
+                DrawLine(sx, sy, sx + math.cos(ang) * arm, sy + math.sin(ang) * arm, col[1], col[2], col[3], alpha * fade, 2.0)
+            end
+            if type(DrawCircle) == "function" then
+                DrawCircle(sx, sy, arm * 0.7, col[1], col[2], col[3], alpha * 0.65 * fade, 1.4)
+            end
+        end
+
     elseif kind == 5 then
         local handle = FALLEN_HITFX_IMAGE(
             "hitfx_test2_sheet",
@@ -16530,7 +16600,7 @@ function FALLEN_HITFX_DRAW_FALLEN(
 
         local frame = math.floor(clamp(out * 15, 0, 15))
         local s = size * (1.45 + 0.30 * out)
-        FALLEN_HITFX_DRAW_SHEET_FRAME(
+        local drawn = FALLEN_HITFX_DRAW_SHEET_FRAME(
             handle,
             frame,
             4,
@@ -16546,6 +16616,16 @@ function FALLEN_HITFX_DRAW_FALLEN(
             s * 0.18
         )
 
+        if not drawn then
+            local d0 = size * 0.16
+            local d1 = size * (0.42 + 0.35 * out)
+            for k = 0, 3 do
+                local ang = math.pi * 0.25 + k * (math.pi * 0.5)
+                local ca, sa = math.cos(ang), math.sin(ang)
+                DrawLine(sx + ca * d0, sy + sa * d0, sx + ca * d1, sy + sa * d1, col[1], col[2], col[3], alpha * fade, 2.2)
+            end
+        end
+
     elseif kind == 6 then
         local handle = FALLEN_HITFX_IMAGE(
             "hitfx_ice_sheet",
@@ -16554,7 +16634,7 @@ function FALLEN_HITFX_DRAW_FALLEN(
 
         local frame = math.floor(clamp(out * 15, 0, 15))
         local s = size * (1.45 + 0.30 * out)
-        FALLEN_HITFX_DRAW_SHEET_FRAME(
+        local drawn = FALLEN_HITFX_DRAW_SHEET_FRAME(
             handle,
             frame,
             4,
@@ -16570,6 +16650,14 @@ function FALLEN_HITFX_DRAW_FALLEN(
             s * 0.18
         )
 
+        if not drawn then
+            local arm = size * (0.38 + 0.65 * out)
+            for k = 0, 5 do
+                local ang = k * (math.pi / 3) + 0.2
+                DrawLine(sx, sy, sx + math.cos(ang) * arm, sy + math.sin(ang) * arm, 0.78, 0.94, 1.0, alpha * fade, 1.8)
+            end
+        end
+
     elseif kind == 7 then
         local handle = FALLEN_HITFX_IMAGE(
             "hitfx_crystal_sheet",
@@ -16578,7 +16666,7 @@ function FALLEN_HITFX_DRAW_FALLEN(
 
         local frame = math.floor(clamp(out * 15, 0, 15))
         local s = size * (1.45 + 0.30 * out)
-        FALLEN_HITFX_DRAW_SHEET_FRAME(
+        local drawn = FALLEN_HITFX_DRAW_SHEET_FRAME(
             handle,
             frame,
             4,
@@ -16593,6 +16681,19 @@ function FALLEN_HITFX_DRAW_FALLEN(
             alpha * 0.98 * fade,
             s * 0.18
         )
+
+        if not drawn then
+            local rad = size * (0.38 + 0.55 * out)
+            for k = 0, 3 do
+                local a0 = k * (math.pi * 0.5) + out * 0.4
+                local a1 = (k + 1) * (math.pi * 0.5) + out * 0.4
+                DrawLine(
+                    sx + math.cos(a0) * rad, sy + math.sin(a0) * rad,
+                    sx + math.cos(a1) * rad, sy + math.sin(a1) * rad,
+                    col[1], col[2], col[3], alpha * fade, 2.0
+                )
+            end
+        end
     end
 end
 
@@ -17026,11 +17127,11 @@ function FALLEN_HITFX_VFX_TICK()
                 )
                 or 0
             )
-            >= 0.25
+            >= 2.0
         then
             local current, generation =
                 FALLEN_BT_VFX_SCAN(
-                    0.25,
+                    2.0,
                     tracer_needs_holes
                 )
 
@@ -18288,10 +18389,15 @@ function FALLEN_ARMOR_NORMALIZE_ID(name)
     return id
 end
 
-function FALLEN_ARMOR_SCAN(root, out_items, seen, depth)
+function FALLEN_ARMOR_SCAN(root, out_items, seen, depth, budget)
     if not root
-        or depth > 12
+        or depth > 3
     then
+        return
+    end
+
+    budget = budget or { n = 0 }
+    if budget.n >= 45 then
         return
     end
 
@@ -18307,6 +18413,11 @@ function FALLEN_ARMOR_SCAN(root, out_items, seen, depth)
     end
 
     for _, child in ipairs(children) do
+        budget.n = budget.n + 1
+        if budget.n > 45 then
+            return
+        end
+
         local name =
             FALLEN_ARMOR_SAFE_NAME(child)
 
@@ -18325,12 +18436,15 @@ function FALLEN_ARMOR_SCAN(root, out_items, seen, depth)
             out_items[#out_items + 1] = display
         end
 
-        FALLEN_ARMOR_SCAN(
-            child,
-            out_items,
-            seen,
-            depth + 1
-        )
+        if depth < 3 then
+            FALLEN_ARMOR_SCAN(
+                child,
+                out_items,
+                seen,
+                depth + 1,
+                budget
+            )
+        end
     end
 end
 
@@ -18931,97 +19045,63 @@ function FALLEN_ARMOR_ITEMS(p)
         A.armor_item_cache = {}
     end
 
-    local key =
-        FALLEN_ARMOR_PLAYER_KEY(p)
-        .. "|weapon="
-        .. (
-            S.armor_show_weapon == true
-            and "1"
-            or "0"
-        )
-
+    local key = FALLEN_ARMOR_PLAYER_KEY(p)
     local now = tick()
-    local cached =
-        A.armor_item_cache[key]
+    local cached = A.armor_item_cache[key]
 
-    local ttl =
-        S.armor_show_weapon == true
-        and 0.18
-        or 0.65
+    local armor_items = cached and cached.armor or nil
+    local need_rescan = not cached or (now - (cached.t or 0)) >= 2.5
 
-    if cached
-        and now - (cached.t or 0) < ttl
-    then
-        return cached.items or {}
-    end
+    if need_rescan and (not armor_items or (tonumber(A.armor_scans_this_frame) or 0) < 1) then
+        A.armor_scans_this_frame = (tonumber(A.armor_scans_this_frame) or 0) + 1
+        armor_items = {}
+        local seen = {}
 
-    local items = {}
-    local seen = {}
-
-    if S.armor_show_weapon == true then
-        local weapon =
-            FALLEN_ARMOR_WEAPON_NAME(p)
-
-        if weapon
-            and weapon ~= ""
-        then
-            items[#items + 1] =
-                "__weapon__"
-                .. tostring(weapon)
+        local char = FALLEN_ARMOR_CHAR(p)
+        if char then
+            FALLEN_ARMOR_SCAN(char, armor_items, seen, 0)
         end
-    end
 
-    local char =
-        FALLEN_ARMOR_CHAR(p)
-
-    if char then
-        FALLEN_ARMOR_SCAN(
-            char,
-            items,
-            seen,
-            0
-        )
-    end
-
-    -- Also scan the Player instance because some armor folders live there.
-    if rbx
-        and type(rbx.players_service) == "function"
-        and p.name
-    then
-        local ok, ps =
-            pcall(
-                rbx.players_service
-            )
-
-        if ok and ps then
-            local ok_plr, plr =
-                pcall(function()
+        if rbx and type(rbx.players_service) == "function" and p.name then
+            local ok, ps = pcall(rbx.players_service)
+            if ok and ps then
+                local ok_plr, plr = pcall(function()
                     return ps:find_first_child(p.name)
                 end)
-            if ok_plr and plr then
-                FALLEN_ARMOR_SCAN(
-                    plr,
-                    items,
-                    seen,
-                    0
-                )
+                if ok_plr and plr then
+                    FALLEN_ARMOR_SCAN(plr, armor_items, seen, 0)
+                end
             end
         end
+
+        A.armor_item_cache[key] = {
+            t = now,
+            armor = armor_items,
+        }
     end
 
-    A.armor_item_cache[key] = {
-        t = now,
-        items = items,
-    }
+    armor_items = armor_items or {}
+    if S.armor_show_weapon ~= true then
+        return armor_items
+    end
 
-    return items
+    local weapon = FALLEN_ARMOR_WEAPON_NAME(p)
+    if not weapon or weapon == "" then
+        return armor_items
+    end
+
+    local combined = { "__weapon__" .. tostring(weapon) }
+    for i = 1, #armor_items do
+        combined[#combined + 1] = armor_items[i]
+    end
+    return combined
 end
 
 function FALLEN_ARMOR_REFRESH_SERVER_MEMBERS()
     local now = tick()
 
     if type(A.armor_server_members) == "table"
-        and now - (tonumber(A.armor_server_members_t) or 0) < 0.12
+        and now - (tonumber(A.armor_server_members_t) or 0) < 2.0
     then
         return A.armor_server_members
     end
@@ -19114,6 +19194,16 @@ end
 function FALLEN_ARMOR_ON_SERVER_AND_ALIVE(p)
     if not p then
         return false
+    end
+
+    if p.character_addr ~= nil then
+        if p.character_addr == 0 then
+            return false
+        end
+        if memory and type(memory.is_valid) == "function" and not memory.is_valid(p.character_addr) then
+            return false
+        end
+        return true
     end
 
     local name =
@@ -20230,9 +20320,7 @@ function FALLEN_ARMOR_ESP_TICK()
         return
     end
 
-    -- Refresh the live server membership snapshot before drawing. This prevents
-    -- a stale cached player/character from surviving visually after leave/death.
-    FALLEN_ARMOR_REFRESH_SERVER_MEMBERS()
+    A.armor_scans_this_frame = 0
 
     if tostring(S.armor_esp_mode) == "On Player" then
         FALLEN_ARMOR_DRAW_ON_PLAYERS()
@@ -20540,10 +20628,9 @@ function FALLEN_ARMOR_DRAW_PANEL_GLOW(
     MENU_RENDER_ALPHA = 1
     MENU_UI_TRANSFORM_ACTIVE = false
 
-    -- Exactly 35 glow lines, just like the menu.
-    for layer = 0, 34 do
+    for layer = 0, 7 do
         local t =
-            layer / 34
+            layer / 7
 
         local falloff =
             1 - t
@@ -20552,7 +20639,7 @@ function FALLEN_ARMOR_DRAW_PANEL_GLOW(
             t * spread
 
         local glow_alpha =
-            0.175
+            0.42
             * strength
             * falloff
             * falloff
@@ -22043,6 +22130,35 @@ local function world_refresh_cache(force)
 
     local entries = {}
 
+    WORLD_ESP.pos_cache = WORLD_ESP.pos_cache or {}
+    local pos_cache = WORLD_ESP.pos_cache
+    local folder_cache = {}
+
+    local function read_folder_named(folder_key)
+        if folder_cache[folder_key] then
+            return folder_cache[folder_key]
+        end
+        local list = {}
+        local folder = WORLD_ESP.folders[folder_key]
+        if folder and world_inst_valid(folder) then
+            for _, model in ipairs(world_children(folder)) do
+                local name = world_inst_name(model)
+                if name and name ~= "" then
+                    local key = nil
+                    pcall(function() key = tostring(model.addr or model) end)
+                    list[#list + 1] = {
+                        inst = model,
+                        name = name,
+                        key = key,
+                        cached_pos = key and pos_cache[key] or nil,
+                    }
+                end
+            end
+        end
+        folder_cache[folder_key] = list
+        return list
+    end
+
     for _, cfg in ipairs(WORLD_RESOURCES) do
         local category_enabled =
             (
@@ -22054,32 +22170,14 @@ local function world_refresh_cache(force)
                 and S.world_plant_esp_enabled == true
             )
 
-        local folder =
-            WORLD_ESP.folders[
-                cfg.folder
-            ]
-
-        if category_enabled
-            and folder
-            and world_inst_valid(folder)
-        then
-            for _, model in ipairs(
-                world_children(folder)
-            ) do
-                local name =
-                    world_inst_name(
-                        model
-                    )
-
-                if name
-                    and world_name_match(
-                        cfg,
-                        name
-                    )
-                then
+        if category_enabled and S[cfg.state] == true then
+            for _, item in ipairs(read_folder_named(cfg.folder)) do
+                if world_name_match(cfg, item.name) then
                     entries[#entries + 1] = {
                         cfg = cfg,
-                        inst = model,
+                        inst = item.inst,
+                        key = item.key,
+                        cached_pos = item.cached_pos,
                     }
                 end
             end
@@ -22411,11 +22509,9 @@ function FALLEN_WORLD_DRAW_ICON_GLOW(
         return
     end
 
-    -- Exactly 35 glow lines/layers.
-    -- Strongest at the icon edge, smoothly fading outwards.
-    for layer = 0, 34 do
+    for layer = 0, 5 do
         local t =
-            layer / 34
+            layer / 5
 
         local falloff =
             1 - t
@@ -22430,11 +22526,11 @@ function FALLEN_WORLD_DRAW_ICON_GLOW(
             * strength
             * falloff
             * falloff
-            * 0.42
+            * 0.52
 
         local thickness =
-            1.05
-            + falloff * 0.45
+            1.4
+            + falloff * 0.8
 
         DrawCircle(
             x,
@@ -22873,15 +22969,55 @@ function FALLEN_WORLD_BODY_BAG_ICON()
     return nil
 end
 
+function FALLEN_WORLD_GET_ENTRY_POS(entry)
+    if not entry or not entry.inst then
+        return nil
+    end
+
+    if entry.cached_pos then
+        return entry.cached_pos
+    end
+
+    local key = entry.key
+    if not key then
+        pcall(function()
+            key = tostring(entry.inst.addr or entry.inst)
+        end)
+        entry.key = key
+    end
+
+    WORLD_ESP.pos_cache = WORLD_ESP.pos_cache or {}
+    local cached = key and WORLD_ESP.pos_cache[key]
+    if cached then
+        entry.cached_pos = cached
+        return cached
+    end
+
+    if (WORLD_ESP.pos_budget or 0) <= 0 then
+        return nil
+    end
+    WORLD_ESP.pos_budget = (WORLD_ESP.pos_budget or 16) - 1
+
+    if not world_inst_valid(entry.inst) then
+        return nil
+    end
+
+    local pos = world_part_pos(entry.inst, 0)
+    if pos and key then
+        entry.cached_pos = pos
+        WORLD_ESP.pos_cache[key] = pos
+    end
+    return pos
+end
+
 function FALLEN_WORLD_DRAW_BODY_BAG(entry, my_pos)
     if S.world_body_bag_esp_enabled ~= true
         or not entry
-        or not world_inst_valid(entry.inst)
     then
         return
     end
 
-    local pos = world_part_pos(entry.inst, 0)
+    local pos = FALLEN_WORLD_GET_ENTRY_POS(entry)
     if not pos then return end
 
     local dist = world_distance_m(pos, my_pos)
@@ -22952,12 +23088,11 @@ end
 function FALLEN_WORLD_DRAW_DROPPED_ITEM(entry, my_pos)
     if S.world_dropped_esp_enabled ~= true
         or not entry
-        or not world_inst_valid(entry.inst)
     then
         return
     end
 
-    local pos = world_part_pos(entry.inst, 0)
+    local pos = FALLEN_WORLD_GET_ENTRY_POS(entry)
     if not pos then return end
 
     local dist = world_distance_m(pos, my_pos)
@@ -23033,7 +23168,6 @@ local function world_draw_entry(
     if not entry
         or not entry.cfg
         or S[entry.cfg.state] ~= true
-        or not world_inst_valid(entry.inst)
     then
         return
     end
@@ -23051,9 +23185,8 @@ local function world_draw_entry(
     end
 
     local pos =
-        world_part_pos(
-            entry.inst,
-            0
+        FALLEN_WORLD_GET_ENTRY_POS(
+            entry
         )
 
     if not pos then
@@ -23205,7 +23338,6 @@ function world_draw_base_entry(
 )
     if not entry
         or not entry.cfg
-        or not world_inst_valid(entry.inst)
         or not world_base_enabled(entry.cfg)
         or S.world_base_esp_enabled ~= true
     then
@@ -23213,9 +23345,8 @@ function world_draw_base_entry(
     end
 
     local pos =
-        world_part_pos(
-            entry.inst,
-            0
+        FALLEN_WORLD_GET_ENTRY_POS(
+            entry
         )
 
     if not pos then
@@ -23574,7 +23705,7 @@ function FALLEN_GRENADE_REFRESH(force)
     local now = tick()
 
     if not force
-        and now - (WORLD_ESP.grenade_last_scan or -100) < 0.012
+        and now - (WORLD_ESP.grenade_last_scan or -100) < 0.045
     then
         return
     end
@@ -24115,6 +24246,7 @@ local function world_esp_tick()
     end
 
     if world_active then
+        WORLD_ESP.pos_budget = 16
         world_refresh_cache(false)
     end
 
@@ -25646,7 +25778,7 @@ function FALLEN_DRAW_FOV_STYLE_ROUNDED_GLOW(
         spread * 3.0
 
     local layers =
-        28
+        8
 
     -- Full rounded surfaces overlap. Convert the FOV target opacity at each
     -- distance into the incremental alpha needed for this surface so the
@@ -26665,7 +26797,7 @@ function FALLEN_DRAW_HOTKEYS_FOV_GLOW(
         spread * 3.0
 
     local layers =
-        28
+        8
 
     local next_target =
         0
@@ -27514,7 +27646,7 @@ function FALLEN_WEATHER_ADD_SNOW_BANK(
         A.weather_snow_bank = {}
     end
 
-    if #A.weather_snow_bank >= 64 then
+    if #A.weather_snow_bank >= 32 then
         table.remove(
             A.weather_snow_bank,
             1
@@ -28058,7 +28190,7 @@ function FALLEN_DRAW_MENU_WEATHER(
             + dt * 14
 
         while A.weather_snow_spawn >= 1
-            and #A.weather_snow < 44
+            and #A.weather_snow < 28
         do
             A.weather_snow_spawn =
                 A.weather_snow_spawn - 1
@@ -33496,77 +33628,9 @@ function FALLEN_LOADER_RESOLVE_IMAGE_URL(url)
         return url
     end
 
-    local resolved = url
-
-    pcall(function()
-        local http_ok, status, body =
-            Http.get(
-                url,
-                { timeout_ms = 2200 }
-            )
-
-        if not http_ok
-            or status ~= 200
-            or type(body) ~= "string"
-            or body == ""
-        then
-            return
-        end
-
-        local direct =
-            body:match(
-                '<meta[^>]-property%s*=%s*["\']og:image["\'][^>]-content%s*=%s*["\']([^"\']+)'
-            )
-            or body:match(
-                '<meta[^>]-content%s*=%s*["\']([^"\']+)["\'][^>]-property%s*=%s*["\']og:image["\']'
-            )
-            or body:match(
-                '<meta[^>]-name%s*=%s*["\']twitter:image["\'][^>]-content%s*=%s*["\']([^"\']+)'
-            )
-            or body:match(
-                '<meta[^>]-content%s*=%s*["\']([^"\']+)["\'][^>]-name%s*=%s*["\']twitter:image["\']'
-            )
-
-        -- Some hosts put extra attributes or whitespace before content;
-        -- if the metadata patterns miss them, try a raw CDN image URL.
-        if not direct then
-            direct = body:match(
-                '(https?://fs%.oblakoteka%.ru/[^"%s<>]+%.[Pp][Nn][Gg])'
-            ) or body:match(
-                '(https?://fs%.oblakoteka%.ru/[^"%s<>]+%.[Jj][Pp][Gg])'
-            ) or body:match(
-                '(https?://fs%.oblakoteka%.ru/[^"%s<>]+%.[Ww][Ee][Bb][Pp])'
-            )
-        end
-
-        if type(direct) == "string"
-            and direct ~= ""
-        then
-            direct =
-                direct:gsub("&amp;", "&")
-
-            if direct:sub(1, 2) == "//" then
-                direct =
-                    "https:"
-                    .. direct
-            elseif direct:sub(1, 1) == "/" then
-                direct =
-                    "https://fotovssylku.ru"
-                    .. direct
-            end
-
-            resolved = direct
-        end
-    end)
-
-    if resolved ~= url then
-        if type(disk_cache) == "table" then
-            local saved = disk_cache.download(url, resolved)
-            if saved then resolved = saved end
-        end
-        _G.FALLEN_RESOLVED_IMAGE_CACHE[url] = resolved
-    end
-    return resolved
+    -- Never block startup or render ticks on synchronous Http.get calls;
+    -- Drawing.LoadImage handles async remote fetches natively without freezing.
+    return url
 end
 
 -- =========================================================
@@ -33791,202 +33855,57 @@ function FALLEN_PRELOAD_TICK()
 
     local st = _G.FALLEN_IMAGE_PRELOAD_STATE
     if type(st) ~= "table" then
+        _G.FALLEN_IMAGE_PRELOAD_DONE = true
         return
     end
 
     local now = tick()
-    local first_special_attempt = false
+    if not st.started_at then
+        st.started_at = now
+    end
 
-    -- Special/page-resolved images stay one-at-a-time because their resolver
-    -- can be heavier. But while one is asynchronously waiting for readiness,
-    -- direct armor/world/item images are allowed to load in parallel below.
+    -- Kick a few async LoadImage requests per frame without blocking on HTTP or waiting for slow CDNs.
+    -- Drawing.LoadImage downloads in background C++ threads and UI/ESP features lazy-load on demand.
     if st.special_done ~= true then
         local list = _G.FALLEN_IMAGE_PRELOAD_SPECIALS
-        local getter = list and list[st.special_index]
-
-        if not getter then
-            st.special_done = true
-        else
-            if st.special_started == 0 then
-                st.special_started = now
-                st.special_next_try = now
-                first_special_attempt = true
-            end
-
-            if now >= (st.special_next_try or 0) then
-                st.special_next_try = now + 0.08
-
-                local ok, handle = pcall(getter)
-                if ok and handle then
-                    FALLEN_PRELOAD_FINISH_ONE()
-                    st.special_index = st.special_index + 1
-                    st.special_started = 0
-
-                    -- Only one special transition per frame.
-                    return
-                end
-            end
-
-            if st.special_started ~= 0
-                and now - st.special_started >= (st.special_timeout or 2.2)
-            then
-                FALLEN_PRELOAD_FINISH_ONE()
-                st.special_index = st.special_index + 1
-                st.special_started = 0
-                return
-            end
-        end
-    end
-
-    -- If this frame just kicked a new special image/resolver, don't also kick
-    -- a direct image in the same frame. This is the main anti-stutter guard.
-    if first_special_attempt then
-        return
-    end
-
-    -- Poll only the bounded direct-image pool.
-    local i = #st.inflight
-    while i >= 1 do
-        local item = st.inflight[i]
-        local status =
-            FALLEN_PRELOAD_HANDLE_STATUS(
-                item.handle,
-                item.started,
-                st.image_timeout
-            )
-
-        if status ~= "pending" then
-            table.remove(st.inflight, i)
+        local steps = 0
+        while list and list[st.special_index] and steps < 6 do
+            local getter = list[st.special_index]
+            pcall(getter)
             FALLEN_PRELOAD_FINISH_ONE()
+            st.special_index = st.special_index + 1
+            steps = steps + 1
         end
-
-        i = i - 1
+        if not list or not list[st.special_index] then
+            st.special_done = true
+        end
     end
 
-    -- Adaptive frame budget:
-    -- normally start up to TWO new direct images per render frame;
-    -- if the previous frame was slow, fall back to ONE automatically.
-    local frame_dt =
-        now - (tonumber(st.last_tick) or now)
-
-    st.last_tick = now
-
-    local starts_this_frame = 2
-
-    if frame_dt > 0.030 then
-        starts_this_frame = 1
-    end
-
-    local started_now = 0
-
-    while started_now < starts_this_frame
-        and #st.inflight < (st.max_inflight or 12)
-        and now >= (st.next_url_start or 0)
-    do
+    local kicked = 0
+    while kicked < 12 do
         local entry = _G.FALLEN_IMAGE_PRELOAD_QUEUE[st.url_index]
         if not entry then break end
-
-        -- A URL might have returned 429/timeout. Give it a real delay,
-        -- instead of silently skipping the retry in this preload pass.
-        if entry.not_before and now < entry.not_before then
-            st.next_url_start = entry.not_before
-            break
-        end
-        entry.not_before = nil
-        st.next_url_start = now + (st.start_interval or 0)
-        local source = entry.source
-        local disk_cache = _G.FALLEN_IMAGE_DISK_CACHE
-        local saved = disk_cache and disk_cache.lookup(source)
-
-        -- Try one candidate at a time. Continue through fallback URLs,
-        -- even if another asset on the same CDN failed earlier.
-        if not saved and disk_cache then
-            -- Skip alternate dimensions of a resource already confirmed 404.
-            while entry.urls[entry.try_index]
-                and disk_cache.is_permanent_missing(entry.urls[entry.try_index])
-            do
-                entry.try_index = entry.try_index + 1
-            end
-            if entry.urls[entry.try_index] then
-                saved = disk_cache.download(source, entry.urls[entry.try_index])
-                entry.try_index = entry.try_index + 1
-                started_now = started_now + 1
-                if not saved and entry.urls[entry.try_index] then
-                    break
-                end
-            end
-        end
-
         st.url_index = st.url_index + 1
-        -- Uncached assets with transient errors go to the END of the
-        -- queue for another pass, before the loader may show 100%.
-        if not saved and disk_cache
-            and (entry.pass or 1) < (st.max_cache_passes or 3)
-        then
-            local retry_at = disk_cache.retry_time(entry.urls)
-            if retry_at then
-                entry.pass = (entry.pass or 1) + 1
-                entry.try_index = 1
-                entry.not_before = math.max(now + 0.3, retry_at)
-                table.insert(_G.FALLEN_IMAGE_PRELOAD_QUEUE, entry)
-                _G.FALLEN_IMAGE_PRELOAD_TOTAL =
-                    _G.FALLEN_IMAGE_PRELOAD_TOTAL + 1
-            end
-        end
 
-        -- Decode the image once; retries above concern DISK caching.
-        -- A failed cache download still has the old remote-drawing fallback.
-        local handle = _G.FALLEN_IMAGE_PRELOAD_HANDLES[source]
-        if not handle and type(LoadImage) == "function" then
+        local source = type(entry) == "table" and entry.source or entry
+        local disk_cache = _G.FALLEN_IMAGE_DISK_CACHE
+        local saved = disk_cache and source and disk_cache.lookup(source)
+        if source and not _G.FALLEN_IMAGE_PRELOAD_HANDLES[source] and type(LoadImage) == "function" then
             local ok, loaded = pcall(LoadImage, saved or source)
             if ok and loaded then
-                handle = loaded
                 _G.FALLEN_IMAGE_PRELOAD_HANDLES[source] = loaded
             end
         end
-
-        if handle and (entry.pass or 1) <= 2 then
-            table.insert(st.inflight, {
-                handle = handle,
-                started = now,
-            })
-        else
-            FALLEN_PRELOAD_FINISH_ONE()
-        end
-        started_now = started_now + 1
+        FALLEN_PRELOAD_FINISH_ONE()
+        kicked = kicked + 1
     end
 
-    if started_now > 0 then
-        return
-    end
-
-    local direct_done =
-        not _G.FALLEN_IMAGE_PRELOAD_QUEUE[st.url_index]
-        and #st.inflight == 0
-
-    local special_done =
-        st.special_done == true
-        or not (
-            _G.FALLEN_IMAGE_PRELOAD_SPECIALS
-            and _G.FALLEN_IMAGE_PRELOAD_SPECIALS[st.special_index]
-        )
-
-    if direct_done and special_done then
-        _G.FALLEN_IMAGE_PRELOAD_INDEX =
-            _G.FALLEN_IMAGE_PRELOAD_TOTAL
+    local queue_done = not _G.FALLEN_IMAGE_PRELOAD_QUEUE[st.url_index]
+    local specials_done = st.special_done == true
+    if (queue_done and specials_done) or (now - st.started_at >= 0.45) then
+        -- Any remaining icons will lazy-load on demand via async Drawing.LoadImage.
+        _G.FALLEN_IMAGE_PRELOAD_INDEX = _G.FALLEN_IMAGE_PRELOAD_TOTAL
         _G.FALLEN_IMAGE_PRELOAD_DONE = true
-        local disk_cache = _G.FALLEN_IMAGE_DISK_CACHE
-        if disk_cache and type(print) == "function" then
-            local saved, total = 0, 0
-            for source in pairs(disk_cache.records) do
-                total = total + 1
-                if disk_cache.lookup(source) then saved = saved + 1 end
-            end
-            print("[Fallen] Assets: " .. tostring(saved) .. "/" .. tostring(total)
-                .. " on disk, " .. tostring(disk_cache.downloaded)
-                .. " downloaded this launch, " .. tostring(disk_cache.errors)
-                .. " HTTP failures/retries.")
-        end
     end
 end
 
@@ -34493,7 +34412,7 @@ do
         end
 
         if L.phase == "Splash" then
-            L.splash_t = L.clamp01(L.splash_t + dt / 2.00)
+            L.splash_t = L.clamp01(L.splash_t + dt / 0.65)
             L.loader_alpha = 1
             L.content_alpha = 0
             L.content_t = 0
@@ -36126,17 +36045,39 @@ function FALLEN_MISC_FPS_ENABLE()
                 local addr =
                     base + off
 
-                local original =
-                    FALLEN_MISC_FPS_READ_VALUE(
-                        addr,
-                        spec.kind
-                    )
+                local write_kind =
+                    spec.kind
+
+                local original = nil
+
+                if spec.name == "DFIntTaskSchedulerTargetFps"
+                    or spec.name == "FIntFRMMinGrassDistance"
+                    or spec.name == "FIntFRMMaxGrassDistance"
+                then
+                    local orig_i32 = FALLEN_MISC_FPS_READ_VALUE(addr, "i32")
+                    if orig_i32 ~= nil and orig_i32 >= -1 and orig_i32 <= 100000 then
+                        write_kind = "i32"
+                        original = orig_i32
+                    else
+                        local orig_f32 = FALLEN_MISC_FPS_READ_VALUE(addr, "f32")
+                        if orig_f32 ~= nil and orig_f32 >= -1 and orig_f32 <= 10000 then
+                            write_kind = "f32"
+                            original = orig_f32
+                        end
+                    end
+                else
+                    original =
+                        FALLEN_MISC_FPS_READ_VALUE(
+                            addr,
+                            write_kind
+                        )
+                end
 
                 if original ~= nil then
                     if A.misc_fps_original[spec.name] == nil then
                         A.misc_fps_original[spec.name] = {
                             addr = addr,
-                            kind = spec.kind,
+                            kind = write_kind,
                             value = original,
                             key = resolved_key,
                         }
@@ -36144,7 +36085,7 @@ function FALLEN_MISC_FPS_ENABLE()
 
                     if FALLEN_MISC_FPS_WRITE_VALUE(
                         addr,
-                        spec.kind,
+                        write_kind,
                         spec.value
                     )
                     then
