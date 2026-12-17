@@ -3853,11 +3853,27 @@ function FALLEN_BRAND_IMAGE_GET()
         end)
     end
 
+    if _G.FALLEN_BRAND_IMAGE_FAILED == _G.FALLEN_BRAND_IMAGE_URL then
+        return nil
+    end
+
     local handle =
         _G.FALLEN_BRAND_IMAGE_HANDLE
 
     if not handle then
         return nil
+    end
+
+    if _G.FALLEN_BRAND_IMAGE_READY == handle then
+        return handle
+    end
+
+    if type(IsImageFailed) == "function" then
+        local ok_f, failed = pcall(IsImageFailed, handle)
+        if ok_f and failed == true then
+            _G.FALLEN_BRAND_IMAGE_FAILED = _G.FALLEN_BRAND_IMAGE_URL
+            return nil
+        end
     end
 
     if type(IsImageReady) == "function" then
@@ -3874,6 +3890,7 @@ function FALLEN_BRAND_IMAGE_GET()
         end
     end
 
+    _G.FALLEN_BRAND_IMAGE_READY = handle
     return handle
 end
 
@@ -3929,11 +3946,27 @@ function FALLEN_BRAND_FN_ICON_GET()
         end)
     end
 
+    if _G.FALLEN_BRAND_FN_ICON_FAILED == _G.FALLEN_BRAND_FN_ICON_URL then
+        return nil
+    end
+
     local handle =
         _G.FALLEN_BRAND_FN_ICON_HANDLE
 
     if not handle then
         return nil
+    end
+
+    if _G.FALLEN_BRAND_FN_ICON_READY == handle then
+        return handle
+    end
+
+    if type(IsImageFailed) == "function" then
+        local ok_f, failed = pcall(IsImageFailed, handle)
+        if ok_f and failed == true then
+            _G.FALLEN_BRAND_FN_ICON_FAILED = _G.FALLEN_BRAND_FN_ICON_URL
+            return nil
+        end
     end
 
     if type(IsImageReady) == "function" then
@@ -3950,6 +3983,7 @@ function FALLEN_BRAND_FN_ICON_GET()
         end
     end
 
+    _G.FALLEN_BRAND_FN_ICON_READY = handle
     return handle
 end
 
@@ -10762,21 +10796,32 @@ end
 -- =========================================================
 -- Held firearm check (keeps RCS & shot trackers off on hands/melee/menu)
 -- =========================================================
+FALLEN_BLOCKED_NON_GUN_KW = {
+    "spear", "rock", "stone", "torch", "axe", "pickaxe", "hatchet",
+    "shovel", "drill", "chainsaw", "machete", "knife", "sword",
+    "hammer", "blueprint", "plan", "medkit", "bandage", "syringe",
+    "wire cutters", "dynamite", "charge", "boulder", "lighter",
+    "keycard", "card", "flashlight", "flare", "binocular", "map",
+    "compass", "wrench", "crowbar", "bottle", "food", "water", "bag",
+}
+
+FALLEN_FIREARM_KW = {
+    "ak", "m4", "m39", "aa12", "mp7", "pkm", "usp", "barret", "barrett",
+    "shotgun", "smg", "p250", "python", "rpg", "sniper", "bow",
+    "crossbow", "skorpion", "rifle", "launcher", "nail", "m14",
+    "revolver", "pistol", "glock", "deagle", "scar", "famas",
+    "thompson", "vector", "aug", "dmr", "carbine", "pipe", "break action",
+    "double barrel", "pump action",
+}
+
 function FALLEN_IS_BLOCKED_NON_GUN(name)
     if not name or name == "" then
         return false
     end
     local low = string.lower(tostring(name))
-    local blocked = {
-        "spear", "rock", "stone", "torch", "axe", "pickaxe", "hatchet",
-        "shovel", "drill", "chainsaw", "machete", "knife", "sword",
-        "hammer", "blueprint", "plan", "medkit", "bandage", "syringe",
-        "wire cutters", "dynamite", "charge", "boulder", "lighter",
-        "keycard", "card", "flashlight", "flare", "binocular", "map",
-        "compass", "wrench", "crowbar", "bottle", "food", "water", "bag",
-    }
-    for _, k in ipairs(blocked) do
-        if string.find(low, k, 1, true) then
+    local blocked = FALLEN_BLOCKED_NON_GUN_KW
+    for i = 1, #blocked do
+        if string.find(low, blocked[i], 1, true) then
             return true
         end
     end
@@ -10789,33 +10834,51 @@ function FALLEN_IS_FIREARM_NAME(name)
     end
     local low = string.lower(tostring(name))
 
-    local firearms = {
-        "ak", "m4", "m39", "aa12", "mp7", "pkm", "usp", "barret", "barrett",
-        "shotgun", "smg", "p250", "python", "rpg", "sniper", "bow",
-        "crossbow", "skorpion", "rifle", "launcher", "nail", "m14",
-        "revolver", "pistol", "glock", "deagle", "scar", "famas",
-        "thompson", "vector", "aug", "dmr", "carbine", "pipe", "break action",
-        "double barrel", "pump action",
-    }
-    for _, k in ipairs(firearms) do
-        if string.find(low, k, 1, true) then
+    local firearms = FALLEN_FIREARM_KW
+    for i = 1, #firearms do
+        if string.find(low, firearms[i], 1, true) then
             return true
         end
-    end
-
-    if FALLEN_IS_BLOCKED_NON_GUN(name) then
-        return false
     end
 
     return false
 end
 
+function FALLEN_CHECK_VMS_HAS_GUN_SAFE()
+    local ws = rbx.workspace()
+    local vfx = ws and ws:find_first_child("VFX")
+    local vms = vfx and vfx:find_first_child("VMS")
+    if not vms then
+        return false
+    end
+    local children = vms:get_children()
+    if type(children) ~= "table" then
+        return false
+    end
+    local limit = #children
+    if limit > 10 then limit = 10 end
+    for i = 1, limit do
+        local c = children[i]
+        local n = c and c.get_name and c:get_name()
+        if n and (FALLEN_IS_FIREARM_NAME(n) or (fap_find_stats and fap_find_stats(n) and not FALLEN_IS_BLOCKED_NON_GUN(n))) then
+            return true
+        end
+    end
+    return false
+end
+
 function FALLEN_LOCAL_HOLDING_GUN()
     local now = tick()
-    if type(A.local_gun_cache) == "table"
-        and now - (tonumber(A.local_gun_cache.t) or 0) < 0.06
+    local lmb_now = (S.visible ~= true) and (type(key_down) == "function" and key_down(VK_LBUTTON) == true)
+    local shot_edge = lmb_now and A.local_gun_prev_lmb ~= true
+    A.local_gun_prev_lmb = lmb_now
+
+    local cache = A.local_gun_cache
+    if not shot_edge
+        and type(cache) == "table"
+        and now - (tonumber(cache.t) or 0) < 0.18
     then
-        return A.local_gun_cache.val == true
+        return cache.val == true
     end
 
     local holding = false
@@ -10857,57 +10920,54 @@ function FALLEN_LOCAL_HOLDING_GUN()
         end
     end
 
-    if not holding and not blocked_non_gun and type(fap_detect_weapon) == "function" then
-        local ok, w = pcall(fap_detect_weapon)
-        if ok and w and w ~= "" then
-            if FALLEN_IS_FIREARM_NAME(w) then
-                holding = true
-            elseif fap_find_stats and fap_find_stats(w) and not FALLEN_IS_BLOCKED_NON_GUN(w) then
-                holding = true
-            elseif FALLEN_IS_BLOCKED_NON_GUN(w) then
-                blocked_non_gun = true
-            end
-        end
-    end
-
     if not holding and not blocked_non_gun and lp_has_gun then
         holding = true
     end
 
+    if not holding and not blocked_non_gun and type(fap_detect_weapon) == "function" then
+        if shot_edge or (now - (tonumber(A.local_detect_weapon_t) or 0)) >= 0.45 then
+            A.local_detect_weapon_t = now
+            local ok, w = pcall(fap_detect_weapon)
+            A.local_detect_weapon_val = (ok and w and w ~= "") and w or false
+        end
+        local dw = A.local_detect_weapon_val
+        if dw then
+            if FALLEN_IS_FIREARM_NAME(dw) then
+                holding = true
+            elseif fap_find_stats and fap_find_stats(dw) and not FALLEN_IS_BLOCKED_NON_GUN(dw) then
+                holding = true
+            elseif FALLEN_IS_BLOCKED_NON_GUN(dw) then
+                blocked_non_gun = true
+            end
+        end
+    elseif holding or blocked_non_gun then
+        A.local_detect_weapon_t = now
+        A.local_detect_weapon_val = false
+    end
+
     if not holding and not blocked_non_gun and rbx and type(rbx.workspace) == "function" then
-        if now - (tonumber(A.local_vms_check_t) or 0) >= 0.20 then
+        if shot_edge or now - (tonumber(A.local_vms_check_t) or 0) >= 0.50 then
             A.local_vms_check_t = now
-            A.local_vms_has_gun = false
-            pcall(function()
-                local ws = rbx.workspace()
-                local vfx = ws and ws:find_first_child("VFX")
-                local vms = vfx and vfx:find_first_child("VMS")
-                if vms then
-                    local children = vms:get_children()
-                    if type(children) == "table" then
-                        for i = 1, math.min(#children, 10) do
-                            local c = children[i]
-                            local n = c and c.get_name and c:get_name()
-                            if n and (FALLEN_IS_FIREARM_NAME(n) or (fap_find_stats and fap_find_stats(n) and not string.find(string.lower(tostring(n)), "spear", 1, true))) then
-                                A.local_vms_has_gun = true
-                                break
-                            end
-                        end
-                    end
-                end
-            end)
+            local ok, vms_gun = pcall(FALLEN_CHECK_VMS_HAS_GUN_SAFE)
+            A.local_vms_has_gun = (ok and vms_gun == true)
         end
         if A.local_vms_has_gun == true then
             holding = true
         end
     end
 
-    A.local_gun_cache = { t = now, val = holding }
+    if type(cache) ~= "table" then
+        cache = {}
+        A.local_gun_cache = cache
+    end
+    cache.t = now
+    cache.val = holding
     return holding
 end
 
--- Shared camera matrix3 convention helper.
--- Blueberry docs: rows = (right, up, -forward). Probe look_at_matrix once to handle both layouts safely.
+FALLEN_BT_SCRATCH_V0 = FALLEN_BT_SCRATCH_V0 or { X = 0, Y = 0, Z = 0 }
+FALLEN_BT_SCRATCH_V1 = FALLEN_BT_SCRATCH_V1 or { X = 0, Y = 0, Z = 0 }
+
 function FALLEN_MAKE_VEC3(x, y, z)
     if type(Vector3) == "function" or type(Vector3) == "table" then
         local ok, v = pcall(Vector3, x, y, z)
@@ -10921,64 +10981,6 @@ function FALLEN_MAKE_VEC3(x, y, z)
         end
     end
     return { X = x, Y = y, Z = z, x = x, y = y, z = z, [1] = x, [2] = y, [3] = z }
-end
-
-function FALLEN_MATRIX_IS_ROW_MAJOR()
-    if _G.FALLEN_MAT_ROW_MAJOR_CACHE ~= nil then
-        return _G.FALLEN_MAT_ROW_MAJOR_CACHE
-    end
-    if aim and type(aim.look_at_matrix) == "function" then
-        local ok, m = pcall(
-            aim.look_at_matrix,
-            FALLEN_MAKE_VEC3(0, 0, 0),
-            FALLEN_MAKE_VEC3(0, 6, -8)
-        )
-        if ok and type(m) == "table" and #m >= 9 then
-            local m6 = tonumber(m[6])
-            local m8 = tonumber(m[8])
-            local m9 = tonumber(m[9])
-            if m6 and m8 and m9 and m9 > 0.2 then
-                if m8 < -0.2 and m6 > 0.2 then
-                    _G.FALLEN_MAT_ROW_MAJOR_CACHE = true
-                    return true
-                elseif m6 < -0.2 and m8 > 0.2 then
-                    _G.FALLEN_MAT_ROW_MAJOR_CACHE = false
-                    return false
-                end
-            end
-        end
-    end
-    return true
-end
-
-function FALLEN_CAM_BASIS_FROM_ROT(rot)
-    if type(rot) ~= "table" or #rot < 9 then
-        return nil
-    end
-    local function norm3(x, y, z, fx_def, fy_def, fz_def)
-        local len = math.sqrt(x * x + y * y + z * z)
-        if len < 0.0001 then
-            return fx_def, fy_def, fz_def
-        end
-        return x / len, y / len, z / len
-    end
-    local rx, ry, rz, ux, uy, uz, fx, fy, fz
-    if FALLEN_MATRIX_IS_ROW_MAJOR() then
-        rx, ry, rz = tonumber(rot[1]), tonumber(rot[2]), tonumber(rot[3])
-        ux, uy, uz = tonumber(rot[4]), tonumber(rot[5]), tonumber(rot[6])
-        fx, fy, fz = tonumber(rot[7]), tonumber(rot[8]), tonumber(rot[9])
-    else
-        rx, ry, rz = tonumber(rot[1]), tonumber(rot[4]), tonumber(rot[7])
-        ux, uy, uz = tonumber(rot[2]), tonumber(rot[5]), tonumber(rot[8])
-        fx, fy, fz = tonumber(rot[3]), tonumber(rot[6]), tonumber(rot[9])
-    end
-    if not rx or not ry or not rz or not ux or not uy or not uz or not fx or not fy or not fz then
-        return nil
-    end
-    rx, ry, rz = norm3(rx, ry, rz, 1, 0, 0)
-    ux, uy, uz = norm3(ux, uy, uz, 0, 1, 0)
-    fx, fy, fz = norm3(-fx, -fy, -fz, 0, 0, -1)
-    return rx, ry, rz, ux, uy, uz, fx, fy, fz
 end
 
 -- =========================================================
@@ -11148,16 +11150,12 @@ local FALLEN_RCS = (function()
         return nil
     end
     local function get_angles_from_matrix(mat)
-        if type(mat) ~= "table" or #mat < 9 then return nil end
-        local row_major = FALLEN_MATRIX_IS_ROW_MAJOR()
-        local ok, m_x, m_y, m_z = pcall(function()
-            if row_major then
-                return tonumber(mat[7]), tonumber(mat[8]), tonumber(mat[9])
-            end
+        if not mat then return nil end
+        local ok, m3, m6, m9 = pcall(function()
             return tonumber(mat[3]), tonumber(mat[6]), tonumber(mat[9])
         end)
-        if not ok or not m_x or not m_y or not m_z then return nil end
-        local fx, fy, fz = -m_x, -m_y, -m_z
+        if not ok or not m3 or not m6 or not m9 then return nil end
+        local fx, fy, fz = -m3, -m6, -m9
         local len = math.sqrt(fx * fx + fy * fy + fz * fz)
         if len < 0.001 then return nil end
         local pitch = math.deg(math.asin(bound(fy / len, -1, 1)))
@@ -11219,20 +11217,13 @@ local FALLEN_RCS = (function()
         local ry = math.rad(y)
         local sp, cp = math.sin(rp), math.cos(rp)
         local sy, cy = math.sin(ry), math.cos(ry)
-        -- LookVector = { cp * sy, sp, -cp * cy }; Back (-Look) = { -cp * sy, -sp, cp * cy }; Right = { cy, 0, sy }
+        -- LookVector = { cp * sy, sp, -cp * cy }; Col 3 (Back) = -LookVector; Col 1 (Right) = { cy, 0, sy }
         local rx, ry_c, rz = cy, 0, sy
         local zx, zy, zz = -cp * sy, -sp, cp * cy
-        -- Up = cross(Back, Right)
+        -- Col 2 (Up) = cross(Back, Right)
         local ux = -sp * sy
         local uy = cp
         local uz = sp * cy
-        if FALLEN_MATRIX_IS_ROW_MAJOR() then
-            return {
-                rx, ry_c, rz,
-                ux, uy, uz,
-                zx, zy, zz,
-            }
-        end
         return {
             rx, ux, zx,
             ry_c, uy, zy,
@@ -11363,14 +11354,14 @@ local FALLEN_RCS = (function()
         if now - st.cal_t < CAL_WINDOW_MS then return end
         if not st.cal_dirty and not st.blind_x and math.abs(st.cal_px) >= CAL_MIN_PX then
             local ratio = st.cal_dx / st.cal_px
-            if ratio > 0.005 and ratio < 0.60 then
-                st.sens_x = bound(st.sens_x * 0.8 + ratio * 0.2, 0.01, 0.60)
+            if ratio > 0.005 and ratio < 1 then
+                st.sens_x = st.sens_x * 0.8 + ratio * 0.2
             end
         end
         if not st.cal_dirty and not st.blind_y and math.abs(st.cal_py) >= CAL_MIN_PX then
             local ratio = st.cal_dy / st.cal_py
-            if ratio < -0.005 and ratio > -0.60 then
-                st.sens_y = bound(st.sens_y * 0.8 + ratio * 0.2, -0.60, -0.01)
+            if ratio < -0.005 and ratio > -1 then
+                st.sens_y = st.sens_y * 0.8 + ratio * 0.2
             end
         end
         st.cal_t = now
@@ -12915,18 +12906,31 @@ function FALLEN_SILENT_TICK()
         end)
     end
 
+    local now = tick()
     if cheat and cheat.keybinds then
-        local cache = FALLEN_SILENT_KEYBIND_CACHE()
-        if cache then
-            local kb = cheat.keybinds
-            for i = 1, #cache.toggled do
-                local raw = cache.toggled[i]
-                pcall(function() kb[raw] = toggle_latch end)
+        local kb_dirty =
+            A.silent_kb_last_toggled ~= toggle_latch
+            or A.silent_kb_last_active ~= should_active
+            or A.silent_kb_last_vk ~= bind_vk
+            or (now - (tonumber(A.silent_kb_last_sync) or 0)) >= 0.50
+
+        if kb_dirty then
+            local cache = FALLEN_SILENT_KEYBIND_CACHE()
+            if cache then
+                local kb = cheat.keybinds
+                for i = 1, #cache.toggled do
+                    local raw = cache.toggled[i]
+                    pcall(function() kb[raw] = toggle_latch end)
+                end
+                for i = 1, #cache.active do
+                    local raw = cache.active[i]
+                    pcall(function() kb[raw] = should_active end)
+                end
             end
-            for i = 1, #cache.active do
-                local raw = cache.active[i]
-                pcall(function() kb[raw] = should_active end)
-            end
+            A.silent_kb_last_toggled = toggle_latch
+            A.silent_kb_last_active = should_active
+            A.silent_kb_last_vk = bind_vk
+            A.silent_kb_last_sync = now
         end
     end
 
@@ -12947,23 +12951,41 @@ function FALLEN_SILENT_TICK()
         A.silent_last_fov_en = want_fov_en
     end
 
-    if A.silent_last_fov ~= silent_runtime_fov or want_fov_en then
-        if A.silent_last_fov ~= silent_runtime_fov then
-            pcall(function()
-                sa.fov = silent_runtime_fov
-            end)
-            A.silent_last_fov = silent_runtime_fov
-        end
+    if A.silent_last_fov ~= silent_runtime_fov then
+        pcall(function()
+            sa.fov = silent_runtime_fov
+        end)
+        A.silent_last_fov = silent_runtime_fov
         if want_fov_en then
             FALLEN_SYNC_STOCK_FOV_VISUAL(
                 silent_runtime_fov,
                 FALLEN_SILENT_FOV_COLOR()
             )
+            A.silent_last_fov_col_t = now
         end
+    elseif want_fov_en
+        and (
+            S.visible
+            or (now - (tonumber(A.silent_last_fov_col_t) or 0)) >= 0.50
+        )
+    then
+        local fcol = FALLEN_SILENT_FOV_COLOR()
+        local fsig = string.format(
+            "%.3f:%.3f:%.3f:%.3f:%d",
+            fcol[1] or 0,
+            fcol[2] or 0,
+            fcol[3] or 0,
+            fcol[4] or 1,
+            silent_runtime_fov
+        )
+        if A.silent_last_fov_sig ~= fsig then
+            A.silent_last_fov_sig = fsig
+            FALLEN_SYNC_STOCK_FOV_VISUAL(silent_runtime_fov, fcol)
+        end
+        A.silent_last_fov_col_t = now
     end
 
     if not S.visible then
-        local now = tick()
         if now - (tonumber(A.silent_last_live_sync) or 0) >= 0.5 then
             A.silent_last_live_sync = now
             FALLEN_SILENT_SYNC_UI_FROM_LIVE()
@@ -13728,26 +13750,16 @@ end
 -- It is intentionally drawn next to the menu so we can tell immediately
 -- whether the URL resolved/decoded independently from tracer logic.
 function FALLEN_BT_WEAPON_READY()
-    local now = tick()
-
-    if FALLEN_BT.weapon_ready_cache ~= nil
-        and now - (tonumber(FALLEN_BT.weapon_ready_last) or 0) < 0.08
-    then
-        return FALLEN_BT.weapon_ready_cache == true
+    if type(FALLEN_LOCAL_HOLDING_GUN) == "function" then
+        return FALLEN_LOCAL_HOLDING_GUN() == true
     end
 
-    FALLEN_BT.weapon_ready_last = now
-
-    local ready = false
-    if type(FALLEN_LOCAL_HOLDING_GUN) == "function" and FALLEN_LOCAL_HOLDING_GUN() == true then
-        ready = true
-    elseif type(fap_detect_weapon) == "function" then
+    if type(fap_detect_weapon) == "function" then
         local ok, weapon = pcall(fap_detect_weapon)
-        ready = ok and weapon ~= nil and tostring(weapon) ~= ""
+        return ok and weapon ~= nil and tostring(weapon) ~= ""
     end
 
-    FALLEN_BT.weapon_ready_cache = ready
-    return ready
+    return false
 end
 
 function FALLEN_BT_VFX_ROOT()
@@ -13827,6 +13839,14 @@ FALLEN_VFX_SCAN_SHARED =
         mode = nil,
     }
 
+function FALLEN_VFX_SAFE_CHILDREN(inst)
+    return inst:get_children()
+end
+
+function FALLEN_VFX_SAFE_NAME(inst)
+    return inst:get_name()
+end
+
 function FALLEN_BT_VFX_SCAN(
     min_interval,
     need_holes
@@ -13881,10 +13901,9 @@ function FALLEN_BT_VFX_SCAN(
 
     local out = {}
     local visited = 0
-    local children = nil
-    pcall(function() children = root:get_children() end)
+    local ok_root, children = pcall(FALLEN_VFX_SAFE_CHILDREN, root)
 
-    if type(children) == "table" then
+    if ok_root and type(children) == "table" then
         -- Scan newest direct children of Workspace/VFX backwards first (max 180) so we never freeze on giant historical VFX counts.
         local start_i = #children
         local stop_i = math.max(1, start_i - 179)
@@ -13894,9 +13913,8 @@ function FALLEN_BT_VFX_SCAN(
             local inst = children[i]
             if inst then
                 visited = visited + 1
-                local name = nil
-                pcall(function() name = inst:get_name() end)
-                name = string.lower(tostring(name or ""))
+                local ok_n, raw_name = pcall(FALLEN_VFX_SAFE_NAME, inst)
+                local name = string.lower(tostring((ok_n and raw_name) or ""))
 
                 if name == "vms"
                     or name == "viewmodel"
@@ -13927,9 +13945,8 @@ function FALLEN_BT_VFX_SCAN(
                         or name == "folder"
                     then
                         -- Inspect only impact container subfolders, newest entries first.
-                        local sub = nil
-                        pcall(function() sub = inst:get_children() end)
-                        if type(sub) == "table" then
+                        local ok_sub, sub = pcall(FALLEN_VFX_SAFE_CHILDREN, inst)
+                        if ok_sub and type(sub) == "table" then
                             local s_start = #sub
                             local s_stop = math.max(1, s_start - 59)
                             for j = s_start, s_stop, -1 do
@@ -13937,9 +13954,8 @@ function FALLEN_BT_VFX_SCAN(
                                 visited = visited + 1
                                 local ch = sub[j]
                                 if ch then
-                                    local cn = nil
-                                    pcall(function() cn = ch:get_name() end)
-                                    cn = string.lower(tostring(cn or ""))
+                                    local ok_cn, raw_cn = pcall(FALLEN_VFX_SAFE_NAME, ch)
+                                    local cn = string.lower(tostring((ok_cn and raw_cn) or ""))
                                     local cb = cn == "bloodpart" or string.find(cn, "blood", 1, true) ~= nil
                                     local ch_hole = cn == "hole" or cn == "metalhole" or string.sub(cn, -4) == "hole" or string.find(cn, "bullethole", 1, true) ~= nil or string.find(cn, "impact", 1, true) ~= nil
                                     if cb or (wanted_mode == "full" and ch_hole) then
@@ -14198,14 +14214,20 @@ function FALLEN_BT_ORIGIN()
     end
 
     if use_fp_muzzle then
-        local rx, ry, rz, ux, uy, uz, fx, fy, fz = FALLEN_CAM_BASIS_FROM_ROT(cam_rot)
-        if rx then
-            return {
-                X = cam_pos.X + fx * 1.4 - ux * 0.25 + rx * 0.25,
-                Y = cam_pos.Y + fy * 1.4 - uy * 0.25 + ry * 0.25,
-                Z = cam_pos.Z + fz * 1.4 - uz * 0.25 + rz * 0.25,
-            }
-        end
+        local fx = -(tonumber(cam_rot[3]) or 0)
+        local fy = -(tonumber(cam_rot[6]) or 0)
+        local fz = -(tonumber(cam_rot[9]) or 1)
+        local rx = tonumber(cam_rot[1]) or 1
+        local ry = tonumber(cam_rot[4]) or 0
+        local rz = tonumber(cam_rot[7]) or 0
+        local ux = tonumber(cam_rot[2]) or 0
+        local uy = tonumber(cam_rot[5]) or 1
+        local uz = tonumber(cam_rot[8]) or 0
+        return {
+            X = cam_pos.X + fx * 1.4 - ux * 0.25 + rx * 0.25,
+            Y = cam_pos.Y + fy * 1.4 - uy * 0.25 + ry * 0.25,
+            Z = cam_pos.Z + fz * 1.4 - uz * 0.25 + rz * 0.25,
+        }
     end
 
     if head_pos and head_pos.X ~= nil and head_pos.Y ~= nil and head_pos.Z ~= nil then
@@ -14344,28 +14366,25 @@ function FALLEN_BT_CAPTURE_SHOT_VIEW(force)
 
     fov = clamp(fov, math.rad(20), math.rad(150))
 
-    local rx, ry, rz, ux, uy, uz, fx, fy, fz = FALLEN_CAM_BASIS_FROM_ROT(rot)
-    if not rx then
-        return
-    end
-
     local snapshot = {
         time = now,
         px = tonumber(cam_pos.X),
         py = tonumber(cam_pos.Y),
         pz = tonumber(cam_pos.Z),
 
-        rx = rx,
-        ry = ry,
-        rz = rz,
+        -- Rotation matrix columns are the camera world-space local axes.
+        -- Local -Z is camera forward.
+        rx = tonumber(rot[1]),
+        ry = tonumber(rot[4]),
+        rz = tonumber(rot[7]),
 
-        ux = ux,
-        uy = uy,
-        uz = uz,
+        ux = tonumber(rot[2]),
+        uy = tonumber(rot[5]),
+        uz = tonumber(rot[8]),
 
-        fx = fx,
-        fy = fy,
-        fz = fz,
+        fx = -tonumber(rot[3]),
+        fy = -tonumber(rot[6]),
+        fz = -tonumber(rot[9]),
 
         vw = vw,
         vh = vh,
@@ -14715,13 +14734,8 @@ function FALLEN_BT_PROJECT(pos)
         return nil
     end
 
-    local s = nil
-
-    pcall(function()
-        s = aim.world_to_screen(pos)
-    end)
-
-    if s and s.visible then
+    local ok, s = pcall(aim.world_to_screen, pos)
+    if ok and s and s.visible then
         return s
     end
 
@@ -14734,10 +14748,17 @@ function FALLEN_PLAYER_HIT_POLL(now, active_shot, origin)
         return
     end
 
-    if A.hit_poll_last_t == now then
-        return
+    if active_shot then
+        if now - (tonumber(A.hit_poll_active_t) or 0) < 0.008 then
+            return
+        end
+        A.hit_poll_active_t = now
+    else
+        if now - (tonumber(A.hit_poll_idle_t) or 0) < 0.18 then
+            return
+        end
     end
-    A.hit_poll_last_t = now
+    A.hit_poll_idle_t = now
 
     local ok, list = pcall(players.get_all)
     if not ok or type(list) ~= "table" then
@@ -14746,17 +14767,25 @@ function FALLEN_PLAYER_HIT_POLL(now, active_shot, origin)
 
     A.hit_hp_map = A.hit_hp_map or {}
     local hp_map = A.hit_hp_map
-    local gun_held = type(FALLEN_LOCAL_HOLDING_GUN) ~= "function" or FALLEN_LOCAL_HOLDING_GUN() == true
+    local gun_held = false
+    local cx, cy = nil, nil
+    local max_r_sq = 0
+
+    if active_shot then
+        gun_held = type(FALLEN_LOCAL_HOLDING_GUN) ~= "function" or FALLEN_LOCAL_HOLDING_GUN() == true
+        cx, cy = FALLEN_HITFX_FOV_CENTER()
+        local max_r = (S.silent_enabled == true) and math.max(180, (tonumber(S.silent_fov) or 180) + 60) or 220
+        max_r_sq = max_r * max_r
+    end
 
     local best_hit = nil
     local best_dist_sq = nil
-    local cx, cy = FALLEN_HITFX_FOV_CENTER()
-    local max_r = (S.silent_enabled == true) and math.max(180, (tonumber(S.silent_fov) or 180) + 60) or 220
 
-    for _, p in ipairs(list) do
+    for i = 1, #list do
+        local p = list[i]
         if p and not p.is_self and p.health ~= nil then
-            local k = tostring(p.address or p.player_addr or p.character_addr or p.name or "")
-            if k ~= "" then
+            local k = p.address or p.player_addr or p.character_addr or p.name
+            if k and k ~= "" then
                 local cur_hp = tonumber(p.health) or 0
                 local prev_hp = hp_map[k]
                 hp_map[k] = cur_hp
@@ -14769,17 +14798,29 @@ function FALLEN_PLAYER_HIT_POLL(now, active_shot, origin)
                 then
                     local candidate_pos = p.head_pos or p.position
                     local best_p_dsq = nil
-                    for _, probe_pos in ipairs({ p.head_pos, p.position }) do
-                        if probe_pos and probe_pos.X ~= nil and probe_pos.Y ~= nil and probe_pos.Z ~= nil then
-                            local scr = FALLEN_BT_PROJECT(probe_pos)
-                            if scr and scr.X and scr.Y and cx and cy then
-                                local dx = scr.X - cx
-                                local dy = scr.Y - cy
-                                local dsq = dx * dx + dy * dy
-                                if dsq <= max_r * max_r and (best_p_dsq == nil or dsq < best_p_dsq) then
-                                    best_p_dsq = dsq
-                                    candidate_pos = probe_pos
-                                end
+                    local hp_pos = p.head_pos
+                    if hp_pos and hp_pos.X ~= nil and hp_pos.Y ~= nil and hp_pos.Z ~= nil then
+                        local scr = FALLEN_BT_PROJECT(hp_pos)
+                        if scr and scr.X and scr.Y and cx and cy then
+                            local dx = scr.X - cx
+                            local dy = scr.Y - cy
+                            local dsq = dx * dx + dy * dy
+                            if dsq <= max_r_sq then
+                                best_p_dsq = dsq
+                                candidate_pos = hp_pos
+                            end
+                        end
+                    end
+                    local body_pos = p.position
+                    if body_pos and body_pos.X ~= nil and body_pos.Y ~= nil and body_pos.Z ~= nil then
+                        local scr = FALLEN_BT_PROJECT(body_pos)
+                        if scr and scr.X and scr.Y and cx and cy then
+                            local dx = scr.X - cx
+                            local dy = scr.Y - cy
+                            local dsq = dx * dx + dy * dy
+                            if dsq <= max_r_sq and (best_p_dsq == nil or dsq < best_p_dsq) then
+                                best_p_dsq = dsq
+                                candidate_pos = body_pos
                             end
                         end
                     end
@@ -14946,16 +14987,16 @@ function FALLEN_BT_SHOT_TICK()
             if aim and aim.get_camera_rotation then cam_rot = aim.get_camera_rotation() end
         end)
         if cam_pos and cam_pos.X ~= nil and type(cam_rot) == "table" and #cam_rot >= 9 then
-            local _, _, _, _, _, _, fx, fy, fz = FALLEN_CAM_BASIS_FROM_ROT(cam_rot)
-            if fx then
-                FALLEN_BT_ADD(origin, {
-                    X = cam_pos.X + fx * 180,
-                    Y = cam_pos.Y + fy * 180,
-                    Z = cam_pos.Z + fz * 180,
-                    auto_prediction = false,
-                })
-                A.last_bt_spawn = now
-            end
+            local fx = -(tonumber(cam_rot[3]) or 0)
+            local fy = -(tonumber(cam_rot[6]) or 0)
+            local fz = -(tonumber(cam_rot[9]) or 1)
+            FALLEN_BT_ADD(origin, {
+                X = cam_pos.X + fx * 180,
+                Y = cam_pos.Y + fy * 180,
+                Z = cam_pos.Z + fz * 180,
+                auto_prediction = false,
+            })
+            A.last_bt_spawn = now
         end
     end
 end
@@ -15415,14 +15456,16 @@ end
 
 function FALLEN_BT_CAMERA_CLIP_INFO()
     local cam_pos, cam_rot = nil, nil
-    pcall(function()
-        if aim and type(aim.get_camera_position) == "function" then
-            cam_pos = aim.get_camera_position()
+    if aim then
+        if type(aim.get_camera_position) == "function" then
+            local ok_p, p = pcall(aim.get_camera_position)
+            if ok_p then cam_pos = p end
         end
-        if aim and type(aim.get_camera_rotation) == "function" then
-            cam_rot = aim.get_camera_rotation()
+        if type(aim.get_camera_rotation) == "function" then
+            local ok_r, r = pcall(aim.get_camera_rotation)
+            if ok_r then cam_rot = r end
         end
-    end)
+    end
     if (not cam_pos or type(cam_rot) ~= "table" or #cam_rot < 9) and rbx and type(rbx.camera) == "function" then
         pcall(function()
             local cam = rbx.camera()
@@ -15435,10 +15478,14 @@ function FALLEN_BT_CAMERA_CLIP_INFO()
     if not cam_pos or cam_pos.X == nil or type(cam_rot) ~= "table" or #cam_rot < 9 then
         return nil
     end
-    local _, _, _, _, _, _, fx, fy, fz = FALLEN_CAM_BASIS_FROM_ROT(cam_rot)
-    if not fx then
+    local fx = -(tonumber(cam_rot[3]) or 0)
+    local fy = -(tonumber(cam_rot[6]) or 0)
+    local fz = -(tonumber(cam_rot[9]) or 1)
+    local flen = math.sqrt(fx * fx + fy * fy + fz * fz)
+    if flen < 0.0001 then
         return nil
     end
+    fx, fy, fz = fx / flen, fy / flen, fz / flen
     return tonumber(cam_pos.X), tonumber(cam_pos.Y), tonumber(cam_pos.Z), fx, fy, fz
 end
 
@@ -15590,8 +15637,18 @@ function FALLEN_BT_PROJECT_CACHED_PATH(tr, reveal)
         return out
     end
 
-    local cx, cy, cz, fx, fy, fz = FALLEN_BT_CAMERA_CLIP_INFO()
+    local cx, cy, cz, fx, fy, fz
+    local fc = FALLEN_BT.frame_clip
+    if fc then
+        if fc.valid then
+            cx, cy, cz, fx, fy, fz = fc.cx, fc.cy, fc.cz, fc.fx, fc.fy, fc.fz
+        end
+    else
+        cx, cy, cz, fx, fy, fz = FALLEN_BT_CAMERA_CLIP_INFO()
+    end
     local max_u = reveal ~= nil and clamp(tonumber(reveal) or 1, 0.001, 1) or 1
+    local v0 = FALLEN_BT_SCRATCH_V0
+    local v1 = FALLEN_BT_SCRATCH_V1
 
     if #world_points == 2 then
         local w0, w1 = world_points[1], world_points[2]
@@ -15604,8 +15661,10 @@ function FALLEN_BT_PROJECT_CACHED_PATH(tr, reveal)
             cx, cy, cz, fx, fy, fz
         )
         if ax then
-            local s0 = FALLEN_BT_PROJECT(FALLEN_MAKE_VEC3(ax, ay, az))
-            local s1 = FALLEN_BT_PROJECT(FALLEN_MAKE_VEC3(bx, by, bz))
+            v0.X, v0.Y, v0.Z = ax, ay, az
+            v1.X, v1.Y, v1.Z = bx, by, bz
+            local s0 = FALLEN_BT_PROJECT(v0)
+            local s1 = FALLEN_BT_PROJECT(v1)
             if s0 and s1 then
                 count = 2
                 out[1] = out[1] or {}
@@ -15640,7 +15699,8 @@ function FALLEN_BT_PROJECT_CACHED_PATH(tr, reveal)
             )
             if ax then
                 if count == 0 then
-                    local s0 = FALLEN_BT_PROJECT(FALLEN_MAKE_VEC3(ax, ay, az))
+                    v0.X, v0.Y, v0.Z = ax, ay, az
+                    local s0 = FALLEN_BT_PROJECT(v0)
                     if s0 then
                         count = count + 1
                         local o = out[count] or {}
@@ -15649,7 +15709,8 @@ function FALLEN_BT_PROJECT_CACHED_PATH(tr, reveal)
                         o.wx, o.wy, o.wz = ax, ay, az
                     end
                 end
-                local s1 = FALLEN_BT_PROJECT(FALLEN_MAKE_VEC3(bx, by, bz))
+                v1.X, v1.Y, v1.Z = bx, by, bz
+                local s1 = FALLEN_BT_PROJECT(v1)
                 if s1 then
                     count = count + 1
                     local o = out[count] or {}
@@ -15799,10 +15860,10 @@ function FALLEN_BT_TEST_CAMERA_BASIS()
     if aim and type(aim.get_camera_rotation) == "function" then
         local ok, rot = pcall(aim.get_camera_rotation)
         if ok and type(rot) == "table" then
-            local brx, bry, brz, bux, buy, buz, bfx, bfy, bfz = FALLEN_CAM_BASIS_FROM_ROT(rot)
-            if brx then
-                return bfx, bfy, bfz, brx, bry, brz, bux, buy, buz
-            end
+            fx, fy, fz = FALLEN_BT_TEST_NORM(-(tonumber(rot[7]) or 0), -(tonumber(rot[8]) or 0), -(tonumber(rot[9]) or 1), 0, 0, -1)
+            rx, ry, rz = FALLEN_BT_TEST_NORM(tonumber(rot[1]) or 1, tonumber(rot[2]) or 0, tonumber(rot[3]) or 0, 1, 0, 0)
+            ux, uy, uz = FALLEN_BT_TEST_NORM(tonumber(rot[4]) or 0, tonumber(rot[5]) or 1, tonumber(rot[6]) or 0, 0, 1, 0)
+            return fx, fy, fz, rx, ry, rz, ux, uy, uz
         end
     end
 
@@ -15811,10 +15872,9 @@ function FALLEN_BT_TEST_CAMERA_BASIS()
         if ok_cam and cam then
             local ok_rot, rot = pcall(function() return cam:camera_rotation() end)
             if ok_rot and type(rot) == "table" then
-                local brx, bry, brz, bux, buy, buz, bfx, bfy, bfz = FALLEN_CAM_BASIS_FROM_ROT(rot)
-                if brx then
-                    return bfx, bfy, bfz, brx, bry, brz, bux, buy, buz
-                end
+                fx, fy, fz = FALLEN_BT_TEST_NORM(-(tonumber(rot[7]) or 0), -(tonumber(rot[8]) or 0), -(tonumber(rot[9]) or 1), 0, 0, -1)
+                rx, ry, rz = FALLEN_BT_TEST_NORM(tonumber(rot[1]) or 1, tonumber(rot[2]) or 0, tonumber(rot[3]) or 0, 1, 0, 0)
+                ux, uy, uz = FALLEN_BT_TEST_NORM(tonumber(rot[4]) or 0, tonumber(rot[5]) or 1, tonumber(rot[6]) or 0, 0, 1, 0)
             end
         end
     end
@@ -16025,6 +16085,11 @@ function FALLEN_BT_DRAW()
         FALLEN_BT.items = {}
     end
 
+    if #FALLEN_BT.items == 0 then
+        FALLEN_BT.frame_clip = nil
+        return
+    end
+
     local now = tick()
 
     local life =
@@ -16033,6 +16098,18 @@ function FALLEN_BT_DRAW()
             0.10,
             8.0
         )
+
+    local cx, cy, cz, fx, fy, fz = FALLEN_BT_CAMERA_CLIP_INFO()
+    local fc = FALLEN_BT.frame_clip
+    if type(fc) ~= "table" then
+        fc = {}
+        FALLEN_BT.frame_clip = fc
+    end
+    if cx ~= nil then
+        fc.valid, fc.cx, fc.cy, fc.cz, fc.fx, fc.fy, fc.fz = true, cx, cy, cz, fx, fy, fz
+    else
+        fc.valid = false
+    end
 
     for i = #FALLEN_BT.items, 1, -1 do
         local tr = FALLEN_BT.items[i]
@@ -16057,6 +16134,9 @@ function FALLEN_BT_DRAW()
             )
         end
     end
+
+    fc.valid = false
+    FALLEN_BT.frame_clip = nil
 end
 
 function FALLEN_BT_TICK()
@@ -16719,25 +16799,20 @@ function FALLEN_HITFX_CAPTURE_SHOT_VIEW(force)
 
     fov = clamp(fov, math.rad(20), math.rad(150))
 
-    local rx, ry, rz, ux, uy, uz, fx, fy, fz = FALLEN_CAM_BASIS_FROM_ROT(rot)
-    if not rx then
-        return
-    end
-
     local snapshot = {
         time = now,
         px = tonumber(cam_pos.X),
         py = tonumber(cam_pos.Y),
         pz = tonumber(cam_pos.Z),
-        rx = rx,
-        ry = ry,
-        rz = rz,
-        ux = ux,
-        uy = uy,
-        uz = uz,
-        fx = fx,
-        fy = fy,
-        fz = fz,
+        rx = tonumber(rot[1]),
+        ry = tonumber(rot[4]),
+        rz = tonumber(rot[7]),
+        ux = tonumber(rot[2]),
+        uy = tonumber(rot[5]),
+        uz = tonumber(rot[8]),
+        fx = -tonumber(rot[3]),
+        fy = -tonumber(rot[6]),
+        fz = -tonumber(rot[9]),
         vw = vw,
         vh = vh,
         cx = tonumber(cx),
@@ -18459,31 +18534,42 @@ function FALLEN_ARMOR_IS_WEAPON_NAME(name)
     return false
 end
 
+function FALLEN_ARMOR_FIND_TOOL_CLASS(char)
+    return char:find_first_child_of_class("Tool")
+end
+
+function FALLEN_ARMOR_GET_TOOL_SAFE(char)
+    if char.get_tool then
+        return char:get_tool()
+    end
+    return nil
+end
+
+function FALLEN_ARMOR_GET_CHILDREN_SAFE(inst)
+    return inst:get_children()
+end
+
+function FALLEN_ARMOR_GET_CLASS_SAFE(inst)
+    return inst:get_class()
+end
+
 function FALLEN_ARMOR_WEAPON_NAME(target)
     if not target then
         return nil
     end
 
-    -- Exact direct fields from the supplied working Armor ESP.
-    local direct_fields = {
-        target.tool,
-        target.weapon,
-        target.item,
-        target.equipped_tool,
-        target.held_item,
-        target.current_tool,
-        target.current_weapon,
-    }
-
-    for _, value in ipairs(direct_fields) do
-        if type(value) == "string"
-            and value ~= ""
-        then
-            local name =
-                FALLEN_ARMOR_CLEAN_TOOL_NAME(
-                    value
-                )
-
+    for pass = 1, 7 do
+        local value =
+            pass == 1 and target.tool
+            or (pass == 2 and target.weapon)
+            or (pass == 3 and target.item)
+            or (pass == 4 and target.equipped_tool)
+            or (pass == 5 and target.held_item)
+            or (pass == 6 and target.current_tool)
+            or (pass == 7 and target.current_weapon)
+            or nil
+        if type(value) == "string" and value ~= "" then
+            local name = FALLEN_ARMOR_CLEAN_TOOL_NAME(value)
             if FALLEN_ARMOR_IS_WEAPON_NAME(name) then
                 return name
             end
@@ -18494,39 +18580,33 @@ function FALLEN_ARMOR_WEAPON_NAME(target)
     local pkey = FALLEN_ARMOR_PLAYER_KEY(target)
     local now = tick()
     local cached = A.armor_weapon_cache[pkey]
-    if cached and (now - (cached.t or 0)) < 0.30 then
-        return cached.w
+    if cached then
+        local ttl = cached.w and 0.55 or 0.85
+        if (now - (cached.t or 0)) < ttl then
+            return cached.w
+        end
+    else
+        cached = {}
+        A.armor_weapon_cache[pkey] = cached
     end
-
-    local addr_fields = {
-        target.tool_addr,
-        target.weapon_addr,
-        target.item_addr,
-    }
 
     if rbx
         and type(rbx.instance) == "function"
     then
-        for _, addr in ipairs(addr_fields) do
-            if addr
-                and addr ~= 0
-            then
-                local ok, inst =
-                    pcall(
-                        rbx.instance,
-                        addr
-                    )
-
-                if ok
-                    and inst
-                then
+        local a1, a2, a3 = target.tool_addr, target.weapon_addr, target.item_addr
+        for pass = 1, 3 do
+            local addr = pass == 1 and a1 or (pass == 2 and a2 or a3)
+            if addr and addr ~= 0 then
+                local ok, inst = pcall(rbx.instance, addr)
+                if ok and inst then
                     local name =
                         FALLEN_ARMOR_CLEAN_TOOL_NAME(
                             FALLEN_ARMOR_SAFE_NAME(inst)
                         )
 
                     if FALLEN_ARMOR_IS_WEAPON_NAME(name) then
-                        A.armor_weapon_cache[pkey] = { t = now, w = name }
+                        cached.t = now
+                        cached.w = name
                         return name
                     end
                 end
@@ -18536,7 +18616,7 @@ function FALLEN_ARMOR_WEAPON_NAME(target)
 
     -- Enforce 1 heavy character tool probe per frame across all players to prevent 20Hz UI stutter.
     if (tonumber(A.armor_weapon_scans_this_frame) or 0) >= 1 then
-        return cached and cached.w or nil
+        return cached.w
     end
     A.armor_weapon_scans_this_frame = (tonumber(A.armor_weapon_scans_this_frame) or 0) + 1
 
@@ -18544,11 +18624,7 @@ function FALLEN_ARMOR_WEAPON_NAME(target)
         FALLEN_ARMOR_CHAR(target)
 
     if char then
-        local ok_tool, tool =
-            pcall(function()
-                return char:find_first_child_of_class("Tool")
-            end)
-
+        local ok_tool, tool = pcall(FALLEN_ARMOR_FIND_TOOL_CLASS, char)
         if ok_tool and tool then
             local name =
                 FALLEN_ARMOR_CLEAN_TOOL_NAME(
@@ -18556,42 +18632,32 @@ function FALLEN_ARMOR_WEAPON_NAME(target)
                 )
 
             if FALLEN_ARMOR_IS_WEAPON_NAME(name) then
-                A.armor_weapon_cache[pkey] = { t = now, w = name }
+                cached.t = now
+                cached.w = name
                 return name
             end
         end
 
-        local methods = {
-            "get_tool",
-            "get_equipped_tool",
-            "get_held_tool",
-            "get_current_tool",
-        }
-        for _, method in ipairs(methods) do
-            local ok, mtool = pcall(function()
-                if char[method] then return char[method](char) end
-            end)
-            if ok and mtool then
-                local name = FALLEN_ARMOR_CLEAN_TOOL_NAME(FALLEN_ARMOR_SAFE_NAME(mtool))
-                if FALLEN_ARMOR_IS_WEAPON_NAME(name) then
-                    A.armor_weapon_cache[pkey] = { t = now, w = name }
-                    return name
-                end
+        local ok_m, mtool = pcall(FALLEN_ARMOR_GET_TOOL_SAFE, char)
+        if ok_m and mtool then
+            local name = FALLEN_ARMOR_CLEAN_TOOL_NAME(FALLEN_ARMOR_SAFE_NAME(mtool))
+            if FALLEN_ARMOR_IS_WEAPON_NAME(name) then
+                cached.t = now
+                cached.w = name
+                return name
             end
         end
 
-        local ok_children, children = pcall(function()
-            return char:get_children()
-        end)
+        local ok_children, children = pcall(FALLEN_ARMOR_GET_CHILDREN_SAFE, char)
         if ok_children and type(children) == "table" then
-            for _, child in ipairs(children) do
+            for i = 1, #children do
+                local child = children[i]
                 local name = FALLEN_ARMOR_CLEAN_TOOL_NAME(FALLEN_ARMOR_SAFE_NAME(child))
                 if name and not (FAP_BODY_NAMES and FAP_BODY_NAMES[name]) and FALLEN_ARMOR_IS_WEAPON_NAME(name) then
-                    local ok_class, class = pcall(function()
-                        return child:get_class()
-                    end)
+                    local ok_class, class = pcall(FALLEN_ARMOR_GET_CLASS_SAFE, child)
                     if (ok_class and (class == "Tool" or class == "Model")) or FALLEN_WEAPON_ITEMS[name] then
-                        A.armor_weapon_cache[pkey] = { t = now, w = name }
+                        cached.t = now
+                        cached.w = name
                         return name
                     end
                 end
@@ -18599,7 +18665,8 @@ function FALLEN_ARMOR_WEAPON_NAME(target)
         end
     end
 
-    A.armor_weapon_cache[pkey] = { t = now, w = nil }
+    cached.t = now
+    cached.w = nil
     return nil
 end
 
@@ -20085,20 +20152,16 @@ function FALLEN_ARMOR_DRAW_ON_PLAYERS()
     local y_offset =
         icon + 10
 
-    for _, p in ipairs(list) do
+    for idx = 1, #list do
+        local p = list[idx]
         if FALLEN_ARMOR_VALID_PLAYER(p) then
             local pos =
                 FALLEN_ARMOR_HEAD_POS(p)
 
             if pos then
-                local scr = nil
-
-                pcall(function()
-                    scr =
-                        aim.world_to_screen(pos)
-                end)
-
-                if scr
+                local ok_s, scr = pcall(aim.world_to_screen, pos)
+                if ok_s
+                    and scr
                     and scr.visible
                 then
                     local sx, sy =
