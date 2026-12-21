@@ -481,10 +481,6 @@ local defaults = {
     bullet_tracer_alpha = 100,
     bullet_tracer_image_test_enabled = false,
 
-    -- Visual hit effect: fires only when the locked Aimbot target loses HP.
-    hit_effect_enabled = false,
-    hit_effect_style = "Spark",
-    hit_effect_size = 0.65,
     -- Armor ESP.
     armor_esp_enabled = false,
     armor_esp_mode = "Normal",
@@ -690,36 +686,6 @@ local defaults = {
     world_icon_glow_v = 1.00,
     world_icon_glow_alpha = 70,
 
-    silent_enabled = false,
-    silent_team_check = true,
-    silent_sticky_aim = false,
-    silent_max_dist = 1200,
-    silent_target_part = "Head",
-    silent_key = 0,
-    silent_bind_mode = "Hold",
-    silent_bind_visible = true,
-
-    -- Silent FOV is independent from our custom Aimbot FOV.
-    silent_fov_enabled = false,
-    silent_fov = 180,
-
-    -- Silent FOV visual/color.
-    silent_fov_h = 0.66,
-    silent_fov_s = 0.00,
-    silent_fov_v = 1.00,
-    silent_fov_alpha = 100,
-
-    -- Silent FOV glow (same feature set as our custom Aimbot FOV).
-    silent_fov_glow_enabled = false,
-    silent_fov_filled = false,
-    silent_fov_glow_strength = 60,
-    silent_fov_glow_spread = 6,
-    silent_fov_glow_h = 0.66,
-    silent_fov_glow_s = 0.10,
-    silent_fov_glow_v = 1.00,
-    silent_fov_glow_alpha = 70,
-
-    silent_magic_bullet = false,
 
     trigger_enabled = false,
     visuals_enabled = false,
@@ -878,10 +844,6 @@ local A = {
     fov_settings_anim = 0,
     fov_settings_last_t = nil,
 
-    -- Silent FOV glow popup (completely separate from Aimbot).
-    silent_fov_settings_open = false,
-    silent_fov_settings_anim = 0,
-    silent_fov_settings_last_t = nil,
 
     -- Damage Numbers three-dots settings popup.
     damage_numbers_settings_open = false,
@@ -893,17 +855,6 @@ local A = {
     aim_part_dropdown_anim = 0,
     aim_part_dropdown_last_t = nil,
 
-    -- Silent Hit Part dropdown: same animated expansion style as Settings.
-    silent_part_dropdown_open = false,
-    silent_part_dropdown_anim = 0,
-    silent_part_dropdown_last_t = nil,
-    silent_distance_page_seen = false,
-    silent_distance_force_sync = false,
-
-    -- Silent live keybind capture.
-    silent_bind_listening = false,
-    silent_bind_wait_release = false,
-    silent_bind_prev = {},
 
     aim_bind_listening = false,
     aim_bind_wait_release = false,
@@ -918,9 +869,7 @@ local A = {
     bind_submenu_open = false,
     bind_submenu_anim = 0,
     bind_latch_aim = false,
-    bind_latch_silent = false,
     bind_prev_aim = false,
-    bind_prev_silent = false,
 
     -- Bullet Tracer style dropdown.
     bullet_tracer_style_open = false,
@@ -949,9 +898,6 @@ local A = {
 
     -- Shot on air runtime.
     -- Temporarily owns Fly + Upside Down only while Space is held.
-    hit_effect_style_open = false,
-    hit_effect_style_anim = 0,
-    hit_effect_style_last_t = nil,
 
     -- Armor ESP runtime/UI state.
     armor_mode_dropdown_open = false,
@@ -2137,132 +2083,12 @@ local function aim_bind_poll()
 end
 
 
-function FALLEN_SILENT_BIND_CANCEL()
-    A.silent_bind_listening =
-        false
-
-    A.silent_bind_wait_release =
-        false
-
-    A.silent_bind_prev =
-        {}
-end
 
 
-function FALLEN_SILENT_BIND_START()
-    if numeric_stop then
-        numeric_stop(true)
-    end
-
-    A.silent_part_dropdown_open =
-        false
-
-    A.silent_bind_listening =
-        true
-
-    A.silent_bind_wait_release =
-        true
-
-    A.silent_bind_prev =
-        {}
-end
-
-
-function FALLEN_SILENT_BIND_POLL()
-    if not A.silent_bind_listening then
-        return
-    end
-
-    -- Ignore the Mouse1 press that opened the key capture.
-    if A.silent_bind_wait_release then
-        if not key_down(VK_LBUTTON)
-            and not key_down(VK_RBUTTON)
-        then
-            A.silent_bind_wait_release =
-                false
-
-            A.silent_bind_prev =
-                {}
-
-            for vk = 1, 255 do
-                A.silent_bind_prev[vk] =
-                    key_down(vk)
-            end
-        end
-
-        return
-    end
-
-    for vk = 1, 255 do
-        local down =
-            key_down(vk)
-
-        local was =
-            A.silent_bind_prev[vk]
-            == true
-
-        if down
-            and not was
-        then
-            -- Esc = cancel capture.
-            if vk == 0x1B then
-                FALLEN_SILENT_BIND_CANCEL()
-                return
-            end
-
-            -- Backspace/Delete = clear bind.
-            if vk == 0x08
-                or vk == 0x2E
-            then
-                S.silent_key =
-                    0
-                A.bind_latch_silent = false
-                A.bind_prev_silent = false
-
-                pcall(function()
-                    if cheat
-                        and cheat.silent_aim
-                    then
-                        cheat.silent_aim.key =
-                            0
-                    end
-                end)
-
-                FALLEN_SILENT_BIND_CANCEL()
-                return
-            end
-
-            S.silent_key =
-                vk
-            A.bind_latch_silent = false
-            A.bind_prev_silent = true
-
-            -- Keybind picker does exactly one live action:
-            -- change the Silent Aim key in the stock cheat.
-            pcall(function()
-                if cheat
-                    and cheat.silent_aim
-                then
-                    cheat.silent_aim.key =
-                        vk
-                end
-            end)
-
-            FALLEN_SILENT_BIND_CANCEL()
-            return
-        end
-
-        A.silent_bind_prev[vk] =
-            down
-    end
-end
-
-
--- One binding engine powers Aimbot and Silent Aim. Modes persist in configs.
 local function FALLEN_BIND_ACTIVE(which)
     local aim_bind = which == "aim"
-    local vk = math.floor(tonumber(S[aim_bind and "aim_hold_key" or "silent_key"]) or 0)
-    local mode = tostring(S[aim_bind and "aim_bind_mode" or "silent_bind_mode"] or "Hold")
+    local vk = math.floor(tonumber(S["aim_hold_key"]) or 0)
+    local mode = tostring(S["aim_bind_mode"] or "Hold")
     local down = vk > 0 and key_down(vk) == true
     local previous = false
     local latch = false
@@ -2271,10 +2097,6 @@ local function FALLEN_BIND_ACTIVE(which)
         previous = A.bind_prev_aim == true
         latch = A.bind_latch_aim == true
         listening = A.aim_bind_listening == true
-    else
-        previous = A.bind_prev_silent == true
-        latch = A.bind_latch_silent == true
-        listening = A.silent_bind_listening == true
     end
 
     if mode == "Toggle" and vk > 0 then
@@ -2287,9 +2109,6 @@ local function FALLEN_BIND_ACTIVE(which)
     if aim_bind then
         A.bind_prev_aim = down
         A.bind_latch_aim = latch
-    else
-        A.bind_prev_silent = down
-        A.bind_latch_silent = latch
     end
     if vk <= 0 or listening then return false end
     if mode == "Toggle" then return latch end
@@ -2309,14 +2128,11 @@ local function FALLEN_BIND_CONTEXT_OPEN(which, x, y)
     A.bind_popup_anim = 0
     A.bind_submenu_anim = 0
     A.bind_submenu_open = false
-    A.bind_mode_anim = S[which == "aim" and "aim_bind_mode" or "silent_bind_mode"] == "Toggle" and 1 or 0
+    A.bind_mode_anim = S["aim_bind_mode"] == "Toggle" and 1 or 0
     A.bind_popup_last_t = tick()
     aim_bind_cancel()
-    FALLEN_SILENT_BIND_CANCEL()
     A.aim_settings_open = false
-    A.silent_part_dropdown_open = false
     A.fov_settings_open = false
-    A.silent_fov_settings_open = false
     numeric_stop(true)
 end
 
@@ -2324,7 +2140,6 @@ local function FALLEN_BIND_CONTEXT_CLOSE()
     A.bind_context = nil
     A.bind_submenu_open = false
     aim_bind_cancel()
-    FALLEN_SILENT_BIND_CANCEL()
 end
 
 -- The source reference uses a compact first menu and a right-hand editor.
@@ -2352,12 +2167,6 @@ numeric_stop = function(commit)
             A.slider_target[n.active_key] = value
             A.slider_visual[n.active_key] = value
 
-            if type(FALLEN_SILENT_UI_VALUE_CHANGED) == "function" then
-                FALLEN_SILENT_UI_VALUE_CHANGED(
-                    n.active_key,
-                    value
-                )
-            end
         end
     elseif n.original ~= nil then
         S[n.active_key] = n.original
@@ -2417,12 +2226,6 @@ local function numeric_apply_buffer()
         S[n.active_key] = clamped
         A.slider_target[n.active_key] = clamped
 
-        if type(FALLEN_SILENT_UI_VALUE_CHANGED) == "function" then
-            FALLEN_SILENT_UI_VALUE_CHANGED(
-                n.active_key,
-                clamped
-            )
-        end
     end
 end
 
@@ -3822,76 +3625,79 @@ _G.FALLEN_BRAND_IMAGE_HANDLE =
     _G.FALLEN_BRAND_IMAGE_HANDLE
     or nil
 
-function FALLEN_BRAND_IMAGE_GET()
-    local page_url =
-        _G.FALLEN_BRAND_IMAGE_PAGE_URL
+function FALLEN_GET_CACHED_REMOTE_ICON(prefix, page_url, direct_url)
+    local source_key = prefix .. "_SOURCE"
+    local url_key = prefix .. "_URL"
+    local handle_key = prefix .. "_HANDLE"
+    local ready_key = prefix .. "_READY"
+    local failed_key = prefix .. "_FAILED"
 
-    if _G.FALLEN_BRAND_IMAGE_SOURCE ~= page_url then
-        _G.FALLEN_BRAND_IMAGE_SOURCE = page_url
-        _G.FALLEN_BRAND_IMAGE_URL = nil
-        _G.FALLEN_BRAND_IMAGE_HANDLE = nil
+    if _G[source_key] ~= page_url then
+        _G[source_key] = page_url
+        _G[url_key] = nil
+        _G[handle_key] = nil
+        _G[ready_key] = nil
+        _G[failed_key] = nil
     end
 
-    if not _G.FALLEN_BRAND_IMAGE_URL then
-        if type(FALLEN_LOADER_RESOLVE_IMAGE_URL) ~= "function" then
+    local url = _G[url_key]
+    if not url then
+        if type(direct_url) == "string" and direct_url ~= "" then
+            url = direct_url
+        elseif type(FALLEN_LOADER_RESOLVE_IMAGE_URL) == "function" then
+            url = FALLEN_LOADER_RESOLVE_IMAGE_URL(page_url) or page_url
+        else
             return nil
         end
-
-        _G.FALLEN_BRAND_IMAGE_URL =
-            FALLEN_LOADER_RESOLVE_IMAGE_URL(page_url)
-            or page_url
+        _G[url_key] = url
     end
 
-    if not _G.FALLEN_BRAND_IMAGE_HANDLE
-        and type(LoadImage) == "function"
-    then
-        pcall(function()
-            _G.FALLEN_BRAND_IMAGE_HANDLE =
-                LoadImage(
-                    _G.FALLEN_BRAND_IMAGE_URL
-                )
-        end)
-    end
-
-    if _G.FALLEN_BRAND_IMAGE_FAILED == _G.FALLEN_BRAND_IMAGE_URL then
+    if _G[failed_key] == url then
         return nil
     end
 
-    local handle =
-        _G.FALLEN_BRAND_IMAGE_HANDLE
+    local handle = _G[handle_key]
+    if not handle and type(LoadImage) == "function" then
+        local ok, loaded = pcall(LoadImage, url)
+        if ok and loaded then
+            handle = loaded
+            _G[handle_key] = loaded
+        end
+    end
 
     if not handle then
         return nil
     end
 
-    if _G.FALLEN_BRAND_IMAGE_READY == handle then
+    if _G[ready_key] == handle then
         return handle
     end
 
     if type(IsImageFailed) == "function" then
         local ok_f, failed = pcall(IsImageFailed, handle)
         if ok_f and failed == true then
-            _G.FALLEN_BRAND_IMAGE_FAILED = _G.FALLEN_BRAND_IMAGE_URL
+            _G[failed_key] = url
             return nil
         end
     end
 
     if type(IsImageReady) == "function" then
-        local ok, ready =
-            pcall(
-                IsImageReady,
-                handle
-            )
-
-        if not ok
-            or ready ~= true
-        then
+        local ok_r, ready = pcall(IsImageReady, handle)
+        if not ok_r or ready ~= true then
             return nil
         end
     end
 
-    _G.FALLEN_BRAND_IMAGE_READY = handle
+    _G[ready_key] = handle
     return handle
+end
+
+function FALLEN_BRAND_IMAGE_GET()
+    return FALLEN_GET_CACHED_REMOTE_ICON(
+        "FALLEN_BRAND_IMAGE",
+        _G.FALLEN_BRAND_IMAGE_PAGE_URL,
+        nil
+    )
 end
 
 -- FN icon shown to the left of the FALLEN brand.
@@ -3915,76 +3721,11 @@ _G.FALLEN_BRAND_FN_ICON_HANDLE =
     or nil
 
 function FALLEN_BRAND_FN_ICON_GET()
-    local page_url =
-        _G.FALLEN_BRAND_FN_ICON_PAGE_URL
-
-    if _G.FALLEN_BRAND_FN_ICON_SOURCE ~= page_url then
-        _G.FALLEN_BRAND_FN_ICON_SOURCE = page_url
-        _G.FALLEN_BRAND_FN_ICON_URL = nil
-        _G.FALLEN_BRAND_FN_ICON_HANDLE = nil
-    end
-
-    if not _G.FALLEN_BRAND_FN_ICON_URL then
-        if type(FALLEN_LOADER_RESOLVE_IMAGE_URL) ~= "function" then
-            return nil
-        end
-
-        _G.FALLEN_BRAND_FN_ICON_URL =
-            _G.FALLEN_BRAND_FN_ICON_DIRECT_URL
-            or FALLEN_LOADER_RESOLVE_IMAGE_URL(page_url)
-            or page_url
-    end
-
-    if not _G.FALLEN_BRAND_FN_ICON_HANDLE
-        and type(LoadImage) == "function"
-    then
-        pcall(function()
-            _G.FALLEN_BRAND_FN_ICON_HANDLE =
-                LoadImage(
-                    _G.FALLEN_BRAND_FN_ICON_URL
-                )
-        end)
-    end
-
-    if _G.FALLEN_BRAND_FN_ICON_FAILED == _G.FALLEN_BRAND_FN_ICON_URL then
-        return nil
-    end
-
-    local handle =
-        _G.FALLEN_BRAND_FN_ICON_HANDLE
-
-    if not handle then
-        return nil
-    end
-
-    if _G.FALLEN_BRAND_FN_ICON_READY == handle then
-        return handle
-    end
-
-    if type(IsImageFailed) == "function" then
-        local ok_f, failed = pcall(IsImageFailed, handle)
-        if ok_f and failed == true then
-            _G.FALLEN_BRAND_FN_ICON_FAILED = _G.FALLEN_BRAND_FN_ICON_URL
-            return nil
-        end
-    end
-
-    if type(IsImageReady) == "function" then
-        local ok, ready =
-            pcall(
-                IsImageReady,
-                handle
-            )
-
-        if not ok
-            or ready ~= true
-        then
-            return nil
-        end
-    end
-
-    _G.FALLEN_BRAND_FN_ICON_READY = handle
-    return handle
+    return FALLEN_GET_CACHED_REMOTE_ICON(
+        "FALLEN_BRAND_FN_ICON",
+        _G.FALLEN_BRAND_FN_ICON_PAGE_URL,
+        _G.FALLEN_BRAND_FN_ICON_DIRECT_URL
+    )
 end
 
 
@@ -4005,58 +3746,11 @@ _G.FALLEN_WORLD_TAB_ICON_HANDLE =
     or nil
 
 function FALLEN_WORLD_TAB_ICON_GET()
-    local page_url =
-        _G.FALLEN_WORLD_TAB_ICON_PAGE_URL
-
-    if _G.FALLEN_WORLD_TAB_ICON_SOURCE ~= page_url then
-        _G.FALLEN_WORLD_TAB_ICON_SOURCE = page_url
-        _G.FALLEN_WORLD_TAB_ICON_URL = nil
-        _G.FALLEN_WORLD_TAB_ICON_HANDLE = nil
-    end
-
-    if not _G.FALLEN_WORLD_TAB_ICON_URL then
-        if type(FALLEN_LOADER_RESOLVE_IMAGE_URL) ~= "function" then
-            return nil
-        end
-
-        _G.FALLEN_WORLD_TAB_ICON_URL =
-            FALLEN_LOADER_RESOLVE_IMAGE_URL(page_url)
-            or page_url
-    end
-
-    if not _G.FALLEN_WORLD_TAB_ICON_HANDLE
-        and type(LoadImage) == "function"
-    then
-        pcall(function()
-            _G.FALLEN_WORLD_TAB_ICON_HANDLE =
-                LoadImage(
-                    _G.FALLEN_WORLD_TAB_ICON_URL
-                )
-        end)
-    end
-
-    local handle =
-        _G.FALLEN_WORLD_TAB_ICON_HANDLE
-
-    if not handle then
-        return nil
-    end
-
-    if type(IsImageReady) == "function" then
-        local ok, ready =
-            pcall(
-                IsImageReady,
-                handle
-            )
-
-        if not ok
-            or ready ~= true
-        then
-            return nil
-        end
-    end
-
-    return handle
+    return FALLEN_GET_CACHED_REMOTE_ICON(
+        "FALLEN_WORLD_TAB_ICON",
+        _G.FALLEN_WORLD_TAB_ICON_PAGE_URL,
+        nil
+    )
 end
 
 
@@ -4077,58 +3771,11 @@ _G.FALLEN_ARMOR_TAB_ICON_HANDLE =
     or nil
 
 function FALLEN_ARMOR_TAB_ICON_GET()
-    local page_url =
-        _G.FALLEN_ARMOR_TAB_ICON_PAGE_URL
-
-    if _G.FALLEN_ARMOR_TAB_ICON_SOURCE ~= page_url then
-        _G.FALLEN_ARMOR_TAB_ICON_SOURCE = page_url
-        _G.FALLEN_ARMOR_TAB_ICON_URL = nil
-        _G.FALLEN_ARMOR_TAB_ICON_HANDLE = nil
-    end
-
-    if not _G.FALLEN_ARMOR_TAB_ICON_URL then
-        if type(FALLEN_LOADER_RESOLVE_IMAGE_URL) ~= "function" then
-            return nil
-        end
-
-        _G.FALLEN_ARMOR_TAB_ICON_URL =
-            FALLEN_LOADER_RESOLVE_IMAGE_URL(page_url)
-            or page_url
-    end
-
-    if not _G.FALLEN_ARMOR_TAB_ICON_HANDLE
-        and type(LoadImage) == "function"
-    then
-        pcall(function()
-            _G.FALLEN_ARMOR_TAB_ICON_HANDLE =
-                LoadImage(
-                    _G.FALLEN_ARMOR_TAB_ICON_URL
-                )
-        end)
-    end
-
-    local handle =
-        _G.FALLEN_ARMOR_TAB_ICON_HANDLE
-
-    if not handle then
-        return nil
-    end
-
-    if type(IsImageReady) == "function" then
-        local ok, ready =
-            pcall(
-                IsImageReady,
-                handle
-            )
-
-        if not ok
-            or ready ~= true
-        then
-            return nil
-        end
-    end
-
-    return handle
+    return FALLEN_GET_CACHED_REMOTE_ICON(
+        "FALLEN_ARMOR_TAB_ICON",
+        _G.FALLEN_ARMOR_TAB_ICON_PAGE_URL,
+        nil
+    )
 end
 
 
@@ -4149,131 +3796,14 @@ _G.FALLEN_MISC_TAB_ICON_HANDLE =
     or nil
 
 function FALLEN_MISC_TAB_ICON_GET()
-    local page_url =
-        _G.FALLEN_MISC_TAB_ICON_PAGE_URL
-
-    if _G.FALLEN_MISC_TAB_ICON_SOURCE ~= page_url then
-        _G.FALLEN_MISC_TAB_ICON_SOURCE = page_url
-        _G.FALLEN_MISC_TAB_ICON_URL = nil
-        _G.FALLEN_MISC_TAB_ICON_HANDLE = nil
-    end
-
-    if not _G.FALLEN_MISC_TAB_ICON_URL then
-        if type(FALLEN_LOADER_RESOLVE_IMAGE_URL) ~= "function" then
-            return nil
-        end
-
-        _G.FALLEN_MISC_TAB_ICON_URL =
-            FALLEN_LOADER_RESOLVE_IMAGE_URL(page_url)
-            or page_url
-    end
-
-    if not _G.FALLEN_MISC_TAB_ICON_HANDLE
-        and type(LoadImage) == "function"
-    then
-        pcall(function()
-            _G.FALLEN_MISC_TAB_ICON_HANDLE =
-                LoadImage(
-                    _G.FALLEN_MISC_TAB_ICON_URL
-                )
-        end)
-    end
-
-    local handle =
-        _G.FALLEN_MISC_TAB_ICON_HANDLE
-
-    if not handle then
-        return nil
-    end
-
-    if type(IsImageReady) == "function" then
-        local ok, ready =
-            pcall(
-                IsImageReady,
-                handle
-            )
-
-        if not ok
-            or ready ~= true
-        then
-            return nil
-        end
-    end
-
-    return handle
+    return FALLEN_GET_CACHED_REMOTE_ICON(
+        "FALLEN_MISC_TAB_ICON",
+        _G.FALLEN_MISC_TAB_ICON_PAGE_URL,
+        nil
+    )
 end
 
 
--- Silent sidebar image icon.
-_G.FALLEN_SILENT_TAB_ICON_PAGE_URL =
-    "https://fotovssylku.ru/i/%D0%98%D0%B7%D0%BE%D0%B1%D1%80%D0%B0%D0%B6%D0%B5%D0%BD%D0%B8%D0%B5-ChatGPT-27-%D1%81%D0%B5%D0%BD%D1%82.-2026-%D0%B3.%2C-13-37-10-%282%29.fRmkA"
-
-_G.FALLEN_SILENT_TAB_ICON_SOURCE =
-    _G.FALLEN_SILENT_TAB_ICON_SOURCE
-    or nil
-
-_G.FALLEN_SILENT_TAB_ICON_URL =
-    _G.FALLEN_SILENT_TAB_ICON_URL
-    or nil
-
-_G.FALLEN_SILENT_TAB_ICON_HANDLE =
-    _G.FALLEN_SILENT_TAB_ICON_HANDLE
-    or nil
-
-function FALLEN_SILENT_TAB_ICON_GET()
-    local page_url =
-        _G.FALLEN_SILENT_TAB_ICON_PAGE_URL
-
-    if _G.FALLEN_SILENT_TAB_ICON_SOURCE ~= page_url then
-        _G.FALLEN_SILENT_TAB_ICON_SOURCE = page_url
-        _G.FALLEN_SILENT_TAB_ICON_URL = nil
-        _G.FALLEN_SILENT_TAB_ICON_HANDLE = nil
-    end
-
-    if not _G.FALLEN_SILENT_TAB_ICON_URL then
-        if type(FALLEN_LOADER_RESOLVE_IMAGE_URL) ~= "function" then
-            return nil
-        end
-
-        _G.FALLEN_SILENT_TAB_ICON_URL =
-            FALLEN_LOADER_RESOLVE_IMAGE_URL(page_url)
-            or page_url
-    end
-
-    if not _G.FALLEN_SILENT_TAB_ICON_HANDLE
-        and type(LoadImage) == "function"
-    then
-        pcall(function()
-            _G.FALLEN_SILENT_TAB_ICON_HANDLE =
-                LoadImage(
-                    _G.FALLEN_SILENT_TAB_ICON_URL
-                )
-        end)
-    end
-
-    local handle =
-        _G.FALLEN_SILENT_TAB_ICON_HANDLE
-
-    if not handle then
-        return nil
-    end
-
-    if type(IsImageReady) == "function" then
-        local ok, ready =
-            pcall(
-                IsImageReady,
-                handle
-            )
-
-        if not ok
-            or ready ~= true
-        then
-            return nil
-        end
-    end
-
-    return handle
-end
 
 
 -- Hotkeys panel header image icon.
@@ -4293,58 +3823,11 @@ _G.FALLEN_HOTKEYS_ICON_HANDLE =
     or nil
 
 function FALLEN_HOTKEYS_ICON_GET()
-    local page_url =
-        _G.FALLEN_HOTKEYS_ICON_PAGE_URL
-
-    if _G.FALLEN_HOTKEYS_ICON_SOURCE ~= page_url then
-        _G.FALLEN_HOTKEYS_ICON_SOURCE = page_url
-        _G.FALLEN_HOTKEYS_ICON_URL = nil
-        _G.FALLEN_HOTKEYS_ICON_HANDLE = nil
-    end
-
-    if not _G.FALLEN_HOTKEYS_ICON_URL then
-        if type(FALLEN_LOADER_RESOLVE_IMAGE_URL) ~= "function" then
-            return nil
-        end
-
-        _G.FALLEN_HOTKEYS_ICON_URL =
-            FALLEN_LOADER_RESOLVE_IMAGE_URL(page_url)
-            or page_url
-    end
-
-    if not _G.FALLEN_HOTKEYS_ICON_HANDLE
-        and type(LoadImage) == "function"
-    then
-        pcall(function()
-            _G.FALLEN_HOTKEYS_ICON_HANDLE =
-                LoadImage(
-                    _G.FALLEN_HOTKEYS_ICON_URL
-                )
-        end)
-    end
-
-    local handle =
-        _G.FALLEN_HOTKEYS_ICON_HANDLE
-
-    if not handle then
-        return nil
-    end
-
-    if type(IsImageReady) == "function" then
-        local ok, ready =
-            pcall(
-                IsImageReady,
-                handle
-            )
-
-        if not ok
-            or ready ~= true
-        then
-            return nil
-        end
-    end
-
-    return handle
+    return FALLEN_GET_CACHED_REMOTE_ICON(
+        "FALLEN_HOTKEYS_ICON",
+        _G.FALLEN_HOTKEYS_ICON_PAGE_URL,
+        nil
+    )
 end
 
 
@@ -4366,58 +3849,11 @@ _G.FALLEN_AIMBOT_TAB_ICON_HANDLE =
     or nil
 
 function FALLEN_AIMBOT_TAB_ICON_GET()
-    local page_url =
-        _G.FALLEN_AIMBOT_TAB_ICON_PAGE_URL
-
-    if _G.FALLEN_AIMBOT_TAB_ICON_SOURCE ~= page_url then
-        _G.FALLEN_AIMBOT_TAB_ICON_SOURCE = page_url
-        _G.FALLEN_AIMBOT_TAB_ICON_URL = nil
-        _G.FALLEN_AIMBOT_TAB_ICON_HANDLE = nil
-    end
-
-    if not _G.FALLEN_AIMBOT_TAB_ICON_URL then
-        if type(FALLEN_LOADER_RESOLVE_IMAGE_URL) ~= "function" then
-            return nil
-        end
-
-        _G.FALLEN_AIMBOT_TAB_ICON_URL =
-            FALLEN_LOADER_RESOLVE_IMAGE_URL(page_url)
-            or page_url
-    end
-
-    if not _G.FALLEN_AIMBOT_TAB_ICON_HANDLE
-        and type(LoadImage) == "function"
-    then
-        pcall(function()
-            _G.FALLEN_AIMBOT_TAB_ICON_HANDLE =
-                LoadImage(
-                    _G.FALLEN_AIMBOT_TAB_ICON_URL
-                )
-        end)
-    end
-
-    local handle =
-        _G.FALLEN_AIMBOT_TAB_ICON_HANDLE
-
-    if not handle then
-        return nil
-    end
-
-    if type(IsImageReady) == "function" then
-        local ok, ready =
-            pcall(
-                IsImageReady,
-                handle
-            )
-
-        if not ok
-            or ready ~= true
-        then
-            return nil
-        end
-    end
-
-    return handle
+    return FALLEN_GET_CACHED_REMOTE_ICON(
+        "FALLEN_AIMBOT_TAB_ICON",
+        _G.FALLEN_AIMBOT_TAB_ICON_PAGE_URL,
+        nil
+    )
 end
 
 
@@ -4440,58 +3876,11 @@ _G.FALLEN_GALAXY_IMAGE_HANDLE =
     or nil
 
 function FALLEN_GALAXY_IMAGE_GET()
-    local page_url =
-        _G.FALLEN_GALAXY_IMAGE_PAGE_URL
-
-    if _G.FALLEN_GALAXY_IMAGE_SOURCE ~= page_url then
-        _G.FALLEN_GALAXY_IMAGE_SOURCE = page_url
-        _G.FALLEN_GALAXY_IMAGE_URL = nil
-        _G.FALLEN_GALAXY_IMAGE_HANDLE = nil
-    end
-
-    if not _G.FALLEN_GALAXY_IMAGE_URL then
-        if type(FALLEN_LOADER_RESOLVE_IMAGE_URL) ~= "function" then
-            return nil
-        end
-
-        _G.FALLEN_GALAXY_IMAGE_URL =
-            FALLEN_LOADER_RESOLVE_IMAGE_URL(page_url)
-            or page_url
-    end
-
-    if not _G.FALLEN_GALAXY_IMAGE_HANDLE
-        and type(LoadImage) == "function"
-    then
-        pcall(function()
-            _G.FALLEN_GALAXY_IMAGE_HANDLE =
-                LoadImage(
-                    _G.FALLEN_GALAXY_IMAGE_URL
-                )
-        end)
-    end
-
-    local handle =
-        _G.FALLEN_GALAXY_IMAGE_HANDLE
-
-    if not handle then
-        return nil
-    end
-
-    if type(IsImageReady) == "function" then
-        local ok, ready =
-            pcall(
-                IsImageReady,
-                handle
-            )
-
-        if not ok
-            or ready ~= true
-        then
-            return nil
-        end
-    end
-
-    return handle
+    return FALLEN_GET_CACHED_REMOTE_ICON(
+        "FALLEN_GALAXY_IMAGE",
+        _G.FALLEN_GALAXY_IMAGE_PAGE_URL,
+        nil
+    )
 end
 
 
@@ -4515,60 +3904,11 @@ _G.FALLEN_VISUALS_TAB_ICON_HANDLE =
     or nil
 
 function FALLEN_VISUALS_TAB_ICON_GET()
-    local page_url =
-        _G.FALLEN_VISUALS_TAB_ICON_PAGE_URL
-
-    if _G.FALLEN_VISUALS_TAB_ICON_SOURCE ~= page_url then
-        _G.FALLEN_VISUALS_TAB_ICON_SOURCE = page_url
-        _G.FALLEN_VISUALS_TAB_ICON_URL = nil
-        _G.FALLEN_VISUALS_TAB_ICON_HANDLE = nil
-    end
-
-    if not _G.FALLEN_VISUALS_TAB_ICON_URL then
-        -- Resolver is defined later in the script together with the loader.
-        -- No legacy vector fallback is used for Visuals.
-        if type(FALLEN_LOADER_RESOLVE_IMAGE_URL) ~= "function" then
-            return nil
-        end
-
-        _G.FALLEN_VISUALS_TAB_ICON_URL =
-            FALLEN_LOADER_RESOLVE_IMAGE_URL(page_url)
-            or page_url
-    end
-
-    if not _G.FALLEN_VISUALS_TAB_ICON_HANDLE
-        and type(LoadImage) == "function"
-    then
-        pcall(function()
-            _G.FALLEN_VISUALS_TAB_ICON_HANDLE =
-                LoadImage(
-                    _G.FALLEN_VISUALS_TAB_ICON_URL
-                )
-        end)
-    end
-
-    local handle =
-        _G.FALLEN_VISUALS_TAB_ICON_HANDLE
-
-    if not handle then
-        return nil
-    end
-
-    if type(IsImageReady) == "function" then
-        local ok, ready =
-            pcall(
-                IsImageReady,
-                handle
-            )
-
-        if not ok
-            or ready ~= true
-        then
-            return nil
-        end
-    end
-
-    return handle
+    return FALLEN_GET_CACHED_REMOTE_ICON(
+        "FALLEN_VISUALS_TAB_ICON",
+        _G.FALLEN_VISUALS_TAB_ICON_PAGE_URL,
+        nil
+    )
 end
 
 local ICONS = {
@@ -4591,6 +3931,7 @@ local function FALLEN_PRESET_REMOTE_ICON_GET(prefix, page_url)
     local source_key = prefix .. "_SOURCE"
     local url_key = prefix .. "_URL"
     local handle_key = prefix .. "_HANDLE"
+    local ready_key = prefix .. "_READY"
     local next_key = prefix .. "_NEXT_RETRY"
     local began_key = prefix .. "_STARTED"
     local now = tick()
@@ -4599,16 +3940,21 @@ local function FALLEN_PRESET_REMOTE_ICON_GET(prefix, page_url)
         _G[source_key] = page_url
         _G[url_key] = nil
         _G[handle_key] = nil
+        _G[ready_key] = nil
         _G[next_key] = 0
         _G[began_key] = 0
     end
 
     local handle = _G[handle_key]
     if handle then
+        if _G[ready_key] == handle then
+            return handle
+        end
         if type(IsImageFailed) == "function" then
             local ok, failed = pcall(IsImageFailed, handle)
             if ok and failed == true then
                 _G[handle_key] = nil
+                _G[ready_key] = nil
                 _G[next_key] = now + 5
                 handle = nil
             end
@@ -4616,15 +3962,18 @@ local function FALLEN_PRESET_REMOTE_ICON_GET(prefix, page_url)
         if handle and type(IsImageReady) == "function" then
             local ok, ready = pcall(IsImageReady, handle)
             if ok and ready == true then
+                _G[ready_key] = handle
                 return handle
             end
             -- A stalled request should be eligible for another attempt.
             if now - (_G[began_key] or now) > 8 then
                 _G[handle_key] = nil
+                _G[ready_key] = nil
                 _G[next_key] = now + 5
             end
             return nil
         elseif handle then
+            _G[ready_key] = handle
             return handle
         end
     end
@@ -4675,35 +4024,11 @@ _G.FALLEN_SEARCH_ICON_URL = _G.FALLEN_SEARCH_ICON_URL or nil
 _G.FALLEN_SEARCH_ICON_HANDLE = _G.FALLEN_SEARCH_ICON_HANDLE or nil
 
 function FALLEN_SEARCH_ICON_GET()
-    local source = _G.FALLEN_SEARCH_ICON_PAGE_URL
-    if _G.FALLEN_SEARCH_ICON_SOURCE ~= source then
-        _G.FALLEN_SEARCH_ICON_SOURCE = source
-        _G.FALLEN_SEARCH_ICON_URL = nil
-        _G.FALLEN_SEARCH_ICON_HANDLE = nil
-    end
-    if not _G.FALLEN_SEARCH_ICON_URL then
-        if type(FALLEN_LOADER_RESOLVE_IMAGE_URL) ~= "function" then
-            return nil
-        end
-        _G.FALLEN_SEARCH_ICON_URL =
-            FALLEN_LOADER_RESOLVE_IMAGE_URL(source) or source
-    end
-    if not _G.FALLEN_SEARCH_ICON_HANDLE and type(LoadImage) == "function" then
-        pcall(function()
-            _G.FALLEN_SEARCH_ICON_HANDLE = LoadImage(_G.FALLEN_SEARCH_ICON_URL)
-        end)
-    end
-    local img = _G.FALLEN_SEARCH_ICON_HANDLE
-    if not img then return nil end
-    if type(IsImageFailed) == "function" then
-        local ok, failed = pcall(IsImageFailed, img)
-        if ok and failed then return nil end
-    end
-    if type(IsImageReady) == "function" then
-        local ok, ready = pcall(IsImageReady, img)
-        if not ok or not ready then return nil end
-    end
-    return img
+    return FALLEN_GET_CACHED_REMOTE_ICON(
+        "FALLEN_SEARCH_ICON",
+        _G.FALLEN_SEARCH_ICON_PAGE_URL,
+        nil
+    )
 end
 
 -- Sidebar
@@ -4736,7 +4061,6 @@ local TABS = {
     { group = "VISUALS", label = "Visuals" },
     { group = "COMMON", label = "Misc" },
     { group = "SECRET", label = "Secret" },
-    { group = "COMBAT", label = "Silent" },
 }
 
 local function sidebar_tab(mx, my, clicked, x, y, index)
@@ -4788,8 +4112,6 @@ local function sidebar_tab(mx, my, clicked, x, y, index)
             image_handle = FALLEN_VISUALS_TAB_ICON_GET()
         elseif index == 3 then
             image_handle = FALLEN_MISC_TAB_ICON_GET()
-        elseif index == 5 then
-            image_handle = FALLEN_SILENT_TAB_ICON_GET()
         end
 
         if image_handle then
@@ -4846,9 +4168,7 @@ local function sidebar_tab(mx, my, clicked, x, y, index)
 
         A.aim_settings_open = false
         A.aim_part_dropdown_open = false
-        A.silent_part_dropdown_open = false
         A.fov_settings_open = false
-        A.silent_fov_settings_open = false
         A.damage_numbers_settings_open = false
         A.fov_picker_open = false
         A.world_settings_open = false
@@ -4858,7 +4178,6 @@ local function sidebar_tab(mx, my, clicked, x, y, index)
 
         if aim_bind_cancel then
             aim_bind_cancel()
-            FALLEN_SILENT_BIND_CANCEL()
         end
 
         if numeric_stop then
@@ -4896,10 +4215,8 @@ end
 
 FALLEN_DROPDOWN_MODAL_SPECS = {
     { "aim_part_dropdown_open", "aim_part_dropdown_anim" },
-    { "silent_part_dropdown_open", "silent_part_dropdown_anim" },
     { "bullet_tracer_style_open", "bullet_tracer_style_anim" },
     { "bullet_tracer_animation_open", "bullet_tracer_animation_anim" },
-    { "hit_effect_style_open", "hit_effect_style_anim" },
     { "armor_mode_dropdown_open", "armor_mode_dropdown_anim" },
     { "menu_scale_dropdown_open", "menu_scale_dropdown_anim" },
     { "menu_type_dropdown_open", "menu_type_dropdown_anim" },
@@ -4986,8 +4303,6 @@ end
 local FALLEN_POPUP_CHECK_KEYS = {
     aim_fov_glow_enabled = true,
     aim_fov_filled = true,
-    silent_fov_glow_enabled = true,
-    silent_fov_filled = true,
     world_show_names = true,
     world_show_distance = true,
     world_show_icons = true,
@@ -5063,10 +4378,10 @@ local function FALLEN_DRAW_BIND_CONTEXT(mx, my, clicked)
     local w, h, subw = 168, 151, 209
     local sx = x + w + 6
     local suby = y - 2
-    local key_name = target == "aim" and "aim_hold_key" or "silent_key"
-    local mode_name = target == "aim" and "aim_bind_mode" or "silent_bind_mode"
-    local visible_name = target == "aim" and "aim_bind_visible" or "silent_bind_visible"
-    local listening = target == "aim" and A.aim_bind_listening or A.silent_bind_listening
+    local key_name = "aim_hold_key"
+    local mode_name = "aim_bind_mode"
+    local visible_name = "aim_bind_visible"
+    local listening = A.aim_bind_listening
     local vk = tonumber(S[key_name]) or 0
     local key_text = listening and "Press key..." or aim_vk_name(vk)
     local main_hot = hover(mx, my, x, y, w, h)
@@ -5139,17 +4454,16 @@ local function FALLEN_DRAW_BIND_CONTEXT(mx, my, clicked)
 
         if clicked and opening and A.bind_submenu_anim > 0.90 then
             if keyhot then
-                if target == "aim" then aim_bind_start() else FALLEN_SILENT_BIND_START() end
+            aim_bind_start()
             elseif hold_hot or toggle_hot then
                 S[mode_name] = toggle_hot and "Toggle" or "Hold"
-                A[target == "aim" and "bind_latch_aim" or "bind_latch_silent"] = false
-                A[target == "aim" and "bind_prev_aim" or "bind_prev_silent"] = false
+                A["bind_latch_aim"] = false
+                A["bind_prev_aim"] = false
             elseif visible_hot then
                 S[visible_name] = not visible
             elseif delete_hot then
                 S[key_name] = 0
-                if target == "silent" then FALLEN_SILENT_SET_KEY(0) end
-                A[target == "aim" and "bind_latch_aim" or "bind_latch_silent"] = false
+                A["bind_latch_aim"] = false
                 A.bind_submenu_open = false
             end
         end
@@ -5164,12 +4478,11 @@ local function FALLEN_DRAW_BIND_CONTEXT(mx, my, clicked)
             A.bind_submenu_open = true
         elseif new_hot then
             A.bind_submenu_open = true
-            if target == "aim" then aim_bind_start() else FALLEN_SILENT_BIND_START() end
+            aim_bind_start()
         elseif reset_hot then
             S[key_name] = target == "aim" and 0x06 or 0
-            if target == "silent" then FALLEN_SILENT_SET_KEY(0) end
             S[mode_name] = "Hold"
-            A[target == "aim" and "bind_latch_aim" or "bind_latch_silent"] = false
+            A["bind_latch_aim"] = false
             A.bind_submenu_open = false
         elseif not (main_hot or sub_hot) then
             FALLEN_BIND_CONTEXT_CLOSE()
@@ -5207,13 +4520,6 @@ local function toggle_row(mx, my, clicked, x, y, w, label, key, extra)
             end
         end
 
-        if type(FALLEN_SILENT_UI_VALUE_CHANGED) == "function" then
-            pcall(
-                FALLEN_SILENT_UI_VALUE_CHANGED,
-                key,
-                value
-            )
-        end
     end
 
     if FALLEN_POPUP_CHECK_KEYS[key] then
@@ -5405,17 +4711,6 @@ local function slider_row(mx, my, clicked, lmb, x, y, w, label, key, minv, maxv,
 
         S[key] = current
 
-        if type(FALLEN_SILENT_UI_VALUE_CHANGED) == "function"
-            and (
-                key == "silent_max_dist"
-                or key == "silent_fov"
-            )
-        then
-            FALLEN_SILENT_UI_VALUE_CHANGED(
-                key,
-                current
-            )
-        end
     end
 
     -- Source SliderScalar visual lerp = 0.125f.
@@ -5579,46 +4874,6 @@ local function fov_color()
     }
 end
 
-function FALLEN_SILENT_FOV_COLOR()
-    local r, g, b =
-        hsv_to_rgb(
-            S.silent_fov_h,
-            S.silent_fov_s,
-            S.silent_fov_v
-        )
-
-    return {
-        r,
-        g,
-        b,
-        clamp(
-            (tonumber(S.silent_fov_alpha) or 100) / 100,
-            0,
-            1
-        ),
-    }
-end
-
-
-function FALLEN_SILENT_FOV_GLOW_COLOR()
-    local r, g, b =
-        hsv_to_rgb(
-            S.silent_fov_glow_h,
-            S.silent_fov_glow_s,
-            S.silent_fov_glow_v
-        )
-
-    return {
-        r,
-        g,
-        b,
-        clamp(
-            (tonumber(S.silent_fov_glow_alpha) or 70) / 100,
-            0,
-            1
-        ),
-    }
-end
 
 
 function FALLEN_FOV_GLOW_COLOR()
@@ -6600,59 +5855,6 @@ local function draw_aim_settings_popup(
     MENU_RENDER_ALPHA = parent_menu_alpha
 end
 
-function FALLEN_SILENT_FOV_SETTINGS_STEP_ANIM()
-    local now =
-        tick()
-
-    if A.silent_fov_settings_last_t == nil then
-        A.silent_fov_settings_last_t =
-            now
-    end
-
-    local dt =
-        clamp(
-            now - A.silent_fov_settings_last_t,
-            0,
-            0.05
-        )
-
-    A.silent_fov_settings_last_t =
-        now
-
-    local target =
-        A.silent_fov_settings_open
-        and 1
-        or 0
-
-    local speed = 14
-
-    A.silent_fov_settings_anim =
-        exp_chase(
-            A.silent_fov_settings_anim or 0,
-            target,
-            speed,
-            dt
-        )
-
-    if target == 0
-        and (A.silent_fov_settings_anim or 0) < 0.018
-    then
-        A.silent_fov_settings_anim =
-            0
-    elseif target == 1
-        and (A.silent_fov_settings_anim or 0) > 0.992
-    then
-        A.silent_fov_settings_anim =
-            1
-    end
-
-    return
-        clamp(
-            A.silent_fov_settings_anim or 0,
-            0,
-            1
-        )
-end
 
 
 function FALLEN_DRAW_FOV_SETTINGS_POPUP(
@@ -6828,882 +6030,6 @@ function FALLEN_DRAW_FOV_SETTINGS_POPUP(
     -- Remains open until LMB on the same three-dots control.
 
     MENU_RENDER_ALPHA = parent_menu_alpha
-end
-
-
-function FALLEN_DRAW_SILENT_FOV_SETTINGS_POPUP(
-    mx,
-    my,
-    clicked,
-    lmb,
-    dots_x,
-    dots_y
-)
-    local raw_anim =
-        FALLEN_SILENT_FOV_SETTINGS_STEP_ANIM()
-
-    if raw_anim <= 0.001
-        and not A.silent_fov_settings_open
-    then
-        return
-    end
-
-    local parent_menu_alpha =
-        MENU_RENDER_ALPHA
-
-    local popup_fade =
-        ease_out_cubic(
-            clamp(
-                raw_anim,
-                0,
-                1
-            )
-        )
-
-    MENU_RENDER_ALPHA =
-        parent_menu_alpha
-        * popup_fade
-
-    local anim =
-        A.silent_fov_settings_open
-        and ease_out_cubic(raw_anim)
-        or ease_in_out_cubic(raw_anim)
-
-    local pw = 300
-    local nested_glow = fallen_nested_amount(
-        "silent_fov:glow", S.silent_fov_glow_enabled == true)
-    local ph = 125 + 81 * nested_glow
-
-    local base_px =
-        dots_x
-        - pw
-        + 28
-
-    local base_py =
-        dots_y
-        + 31
-
-    -- Popup stays anchored and full-sized; only its alpha animates.
-    local px = snap(base_px)
-    local py = snap(base_py)
-    local shell_h = ph
-
-    local interactive =
-        raw_anim > 0.96
-        and A.silent_fov_settings_open
-
-    local ui_clicked =
-        clicked
-        and interactive
-
-    FALLEN_POPUP_GLOW(
-        px,
-        py,
-        pw,
-        shell_h,
-        11,
-        1
-    )
-
-    rounded_fill(
-        px,
-        py,
-        pw,
-        shell_h,
-        11,
-        C.group_box_bg
-    )
-
-    local details_visible =
-        raw_anim > 0.001
-
-    text(
-        px + 13,
-        py + 12,
-        "Silent FOV settings",
-        C.text
-    )
-
-    if shell_h > 39 then
-        line(
-            px + 12,
-            py + 34,
-            px + pw - 12,
-            py + 34,
-            C.divider,
-            1
-        )
-    end
-
-    if details_visible then
-        local row_x, row_w = px + 8, pw - 16
-        local glow_y = py + 35
-        local swatch_x = px + pw - 42
-        local swatch_y = glow_y + 11
-        local swatch_s = 18
-        local swatch_hot = hover(mx, my,
-            swatch_x, swatch_y, swatch_s, swatch_s)
-
-        -- Main toggle stays visible; its children are conditional.
-        toggle_row(mx, my, ui_clicked and not swatch_hot,
-            row_x, glow_y, row_w, "Glow", "silent_fov_glow_enabled", false)
-        color_preview(swatch_x, swatch_y, swatch_s, swatch_s,
-            FALLEN_SILENT_FOV_GLOW_COLOR())
-        if ui_clicked and swatch_hot then
-            fallen_open_color_at("silent_fov_glow", swatch_x, swatch_y, swatch_s)
-        end
-        line(px + 12, glow_y + 40, px + pw - 12,
-            glow_y + 40, C.divider, 1)
-
-        local nested_row = 41 * nested_glow
-        local saved_alpha = MENU_RENDER_ALPHA
-        if nested_glow > 0.015 then
-            MENU_RENDER_ALPHA = saved_alpha * fallen_nested_alpha(nested_glow)
-            local can_edit = ui_clicked and nested_glow > 0.96
-            slider_row(mx, my, can_edit,
-                lmb and nested_glow > 0.96,
-                row_x + 13, py + 76, row_w - 13,
-                "Strength", "silent_fov_glow_strength", 0, 100, "int")
-            line(px + 12, py + 75 + nested_row,
-                px + pw - 12, py + 75 + nested_row, C.divider, 1)
-            slider_row(mx, my, can_edit,
-                lmb and nested_glow > 0.96,
-                row_x + 13, py + 76 + nested_row, row_w - 13,
-                "Spread", "silent_fov_glow_spread", 1, 12, "int")
-            MENU_RENDER_ALPHA = saved_alpha
-        end
-
-        local filled_y = py + 76 + 2 * nested_row
-        line(px + 12, filled_y - 1, px + pw - 12,
-            filled_y - 1, C.divider, 1)
-        toggle_row(mx, my, ui_clicked,
-            row_x, filled_y, row_w,
-            "Filled FOV", "silent_fov_filled", false)
-
-        if not S.silent_fov_glow_enabled
-            and (A.active_slider == "silent_fov_glow_strength"
-                or A.active_slider == "silent_fov_glow_spread")
-        then
-            A.active_slider = nil
-        end
-    end
-
-    local popup_hot =
-        hover(
-            mx,
-            my,
-            px,
-            py,
-            pw,
-            shell_h
-        )
-
-    local dots_hot =
-        hover(
-            mx,
-            my,
-            dots_x,
-            dots_y,
-            27,
-            25
-        )
-
-    -- LMB on the three dots opens/closes; outside clicks do not dismiss.
-    -- Remains open until LMB on the same three-dots control.
-
-    MENU_RENDER_ALPHA =
-        parent_menu_alpha
-end
-
-
-function FALLEN_SILENT_PART_DROPDOWN_STEP()
-    local now = tick()
-
-    if A.silent_part_dropdown_last_t == nil then
-        A.silent_part_dropdown_last_t =
-            now
-    end
-
-    local dt =
-        clamp(
-            now - A.silent_part_dropdown_last_t,
-            0,
-            0.05
-        )
-
-    A.silent_part_dropdown_last_t =
-        now
-
-    local target =
-        A.silent_part_dropdown_open
-        and 1
-        or 0
-
-    local speed =
-        target > (A.silent_part_dropdown_anim or 0)
-        and 16
-        or 12
-
-    A.silent_part_dropdown_anim =
-        exp_chase(
-            A.silent_part_dropdown_anim or 0,
-            target,
-            speed,
-            dt
-        )
-
-    if math.abs(
-        (A.silent_part_dropdown_anim or 0)
-        - target
-    ) < 0.0015 then
-        A.silent_part_dropdown_anim =
-            target
-    end
-
-    return
-        clamp(
-            A.silent_part_dropdown_anim or 0,
-            0,
-            1
-        )
-end
-
-
-function FALLEN_DRAW_SILENT_PART_DROPDOWN(
-    mx,
-    my,
-    clicked,
-    x,
-    y,
-    w
-)
-    local raw =
-        FALLEN_SILENT_PART_DROPDOWN_STEP()
-
-    if raw <= 0.004
-        and not A.silent_part_dropdown_open
-    then
-        return false
-    end
-
-    local options = {
-        "Head",
-        "Torso",
-        "Closest",
-    }
-
-    local item_h = 27
-
-    local full_h =
-        #options
-        * item_h
-
-    -- Same real downward unfold used by Settings dropdowns.
-    local visible_h =
-        full_h
-        * ease_out_cubic(raw)
-
-    local panel_h =
-        math.max(
-            2,
-            visible_h
-        )
-
-    FALLEN_POPUP_GLOW(
-        x,
-        y,
-        w,
-        panel_h,
-        7,
-        0.95
-    )
-
-    rounded_fill(
-        x,
-        y,
-        w,
-        panel_h,
-        7,
-        C.group_box_bg
-    )
-
-    local panel_hot =
-        hover(
-            mx,
-            my,
-            x,
-            y,
-            w,
-            panel_h
-        )
-
-    for i, option in ipairs(options) do
-        local iy =
-            y
-            + (i - 1)
-            * item_h
-
-        local reveal =
-            clamp(
-                (
-                    visible_h
-                    - (i - 1) * item_h
-                )
-                / item_h,
-                0,
-                1
-            )
-
-        if reveal > 0.12 then
-            local item_hot =
-                reveal > 0.92
-                and hover(
-                    mx,
-                    my,
-                    x + 4,
-                    iy + 2,
-                    w - 8,
-                    item_h - 4
-                )
-
-            if item_hot then
-                rounded_fill(
-                    x + 4,
-                    iy + 2,
-                    w - 8,
-                    item_h - 4,
-                    5,
-                    C.frame_active
-                )
-            end
-
-            local selected =
-                tostring(
-                    S.silent_target_part
-                    or "Head"
-                )
-                == option
-
-            if selected then
-                rounded_fill(
-                    x + 4,
-                    iy + 3,
-                    3,
-                    item_h - 6,
-                    1,
-                    C.accent
-                )
-            end
-
-            text(
-                x + 12,
-                iy + 8,
-                option,
-                FALLEN_HOVER_TEXT(
-                    "silent_part_option:"
-                        .. tostring(option),
-                    item_hot,
-                    selected
-                        and C.text
-                        or C.text_dim
-                )
-            )
-
-            if clicked
-                and item_hot
-                and A.silent_part_dropdown_open
-            then
-                S.silent_target_part =
-                    option
-
-                if type(FALLEN_SILENT_UI_VALUE_CHANGED) == "function" then
-                    FALLEN_SILENT_UI_VALUE_CHANGED(
-                        "silent_target_part",
-                        option
-                    )
-                end
-
-                A.silent_part_dropdown_open =
-                    false
-
-                return true
-            end
-        end
-    end
-
-    return panel_hot
-end
-
-
-function FALLEN_DRAW_SILENT_AIM_PAGE(
-    mx,
-    my,
-    clicked,
-    lmb,
-    rmb_clicked,
-    cx,
-    cy,
-    cw
-)
-    if A.silent_distance_page_seen ~= true then
-        A.silent_distance_force_sync =
-            true
-
-        FALLEN_SILENT_SYNC_UI_FROM_LIVE()
-
-        A.silent_distance_force_sync =
-            false
-
-        A.silent_distance_page_seen =
-            true
-    end
-
-    local gap = 16
-    local left_w =
-        math.floor(
-            cw * 0.49
-        )
-
-    local right_w =
-        cw
-        - left_w
-        - gap
-
-    local lx = cx
-    local rx =
-        cx
-        + left_w
-        + gap
-
-    -- =====================================================
-    -- MAIN
-    -- =====================================================
-    section_title(
-        lx,
-        cy,
-        "MAIN"
-    )
-
-    card(
-        lx,
-        cy + 25,
-        left_w,
-        179,
-        11
-    )
-
-    toggle_row(
-        mx,
-        my,
-        clicked,
-        lx,
-        cy + 32,
-        left_w,
-        "Enabled",
-        "silent_enabled",
-        false
-    )
-
-    if rmb_clicked and hover(mx, my, lx, cy + 32, left_w, 41) then
-        FALLEN_BIND_CONTEXT_OPEN("silent", lx + 16, cy + 72)
-    end
-
-    line(
-        lx + 12,
-        cy + 72,
-        lx + left_w - 12,
-        cy + 72,
-        C.divider,
-        1
-    )
-
-    toggle_row(
-        mx,
-        my,
-        clicked,
-        lx,
-        cy + 73,
-        left_w,
-        "Team Check",
-        "silent_team_check",
-        false
-    )
-
-    line(
-        lx + 12,
-        cy + 113,
-        lx + left_w - 12,
-        cy + 113,
-        C.divider,
-        1
-    )
-
-    toggle_row(
-        mx,
-        my,
-        clicked,
-        lx,
-        cy + 114,
-        left_w,
-        "Sticky Aim",
-        "silent_sticky_aim",
-        false
-    )
-
-    line(
-        lx + 12,
-        cy + 154,
-        lx + left_w - 12,
-        cy + 154,
-        C.divider,
-        1
-    )
-
-    toggle_row(
-        mx,
-        my,
-        clicked,
-        lx,
-        cy + 155,
-        left_w,
-        "Magic Bullet",
-        "silent_magic_bullet",
-        false
-    )
-
-    -- Silent keybind is edited via RMB on the Enabled function row.
-
-    -- =====================================================
-    -- SELECTION
-    -- =====================================================
-    section_title(
-        rx,
-        cy,
-        "SELECTION"
-    )
-
-    card(
-        rx,
-        cy + 25,
-        right_w,
-        171,
-        11
-    )
-
-    slider_row(
-        mx,
-        my,
-        clicked,
-        lmb,
-        rx,
-        cy + 32,
-        right_w,
-        "Max Distance",
-        "silent_max_dist",
-        50,
-        3000,
-        "int"
-    )
-
-    line(
-        rx + 12,
-        cy + 72,
-        rx + right_w - 12,
-        cy + 72,
-        C.divider,
-        1
-    )
-
-    local part_row_x =
-        rx
-
-    local part_row_y =
-        cy + 73
-
-    local part_row_w =
-        right_w
-
-    row_hover(
-        mx,
-        my,
-        part_row_x,
-        part_row_y,
-        part_row_w,
-        41
-    )
-
-    text(
-        part_row_x + 13,
-        part_row_y + 14,
-        "Hit Part",
-        C.text
-    )
-
-    local field_w = 130
-    local field_h = 25
-
-    local field_x =
-        part_row_x
-        + part_row_w
-        - field_w
-        - 12
-
-    local field_y =
-        part_row_y
-        + 8
-
-    local field_hot =
-        hover(
-            mx,
-            my,
-            field_x,
-            field_y,
-            field_w,
-            field_h
-        )
-
-    rounded_fill(
-        field_x,
-        field_y,
-        field_w,
-        field_h,
-        6,
-        field_hot
-            and { 0.110, 0.115, 0.135, 1 }
-            or C.toggle_off
-    )
-
-    text(
-        field_x + 10,
-        field_y + 7,
-        tostring(
-            S.silent_target_part
-            or "Head"
-        ),
-        C.text
-    )
-
-    text(
-        field_x + field_w - 18,
-        field_y + 7,
-        A.silent_part_dropdown_open
-            and "^"
-            or "v",
-        C.text_dim
-    )
-
-    if FALLEN_DROPDOWN_TRIGGER_ALLOWED(
-            clicked,
-            "silent_part_dropdown_open"
-        )
-        and field_hot
-    then
-        A.silent_part_dropdown_open =
-            not A.silent_part_dropdown_open
-
-        numeric_stop(true)
-        A.active_slider = nil
-    end
-
-    local dropdown_y =
-        field_y
-        + field_h
-        + 5
-
-    line(
-        rx + 12,
-        cy + 113,
-        rx + right_w - 12,
-        cy + 113,
-        C.divider,
-        1
-    )
-
-    -- Silent FOV: own toggle / size / color / glow popup.
-    local silent_fov_dots_x =
-        rx + right_w - 79
-
-    local silent_fov_dots_y =
-        cy + 122
-
-    local silent_fov_dots_hot =
-        hover(
-            mx,
-            my,
-            silent_fov_dots_x,
-            silent_fov_dots_y,
-            27,
-            25
-        )
-
-    local silent_fov_row_hot =
-        hover(
-            mx,
-            my,
-            rx,
-            cy + 114,
-            right_w,
-            41
-        )
-
-    -- LMB only changes the checkbox.
-    -- It explicitly does NOT open the settings popup.
-    local silent_swatch_x = rx + right_w - 111
-    local silent_swatch_y = cy + 125
-    local silent_swatch_s = 18
-    local silent_swatch_hot = hover(mx, my,
-        silent_swatch_x, silent_swatch_y, silent_swatch_s, silent_swatch_s)
-
-    toggle_row(
-        mx,
-        my,
-        clicked
-            and not silent_swatch_hot
-            and not silent_fov_dots_hot
-            and not A.silent_fov_settings_open,
-        rx,
-        cy + 114,
-        right_w,
-        "FOV Enabled",
-        "silent_fov_enabled",
-        true
-    )
-
-    -- LMB on the same three dots toggles this popup.
-    if clicked
-        and silent_fov_dots_hot
-    then
-        A.silent_fov_settings_open =
-            not A.silent_fov_settings_open
-
-        A.fov_settings_open =
-            false
-
-        A.aim_settings_open =
-            false
-
-        A.silent_part_dropdown_open =
-            false
-
-        numeric_stop(true)
-    end
-
-    line(
-        rx + 12,
-        cy + 154,
-        rx + right_w - 12,
-        cy + 154,
-        C.divider,
-        1
-    )
-
-    slider_row(
-        mx,
-        my,
-        clicked
-            and not A.silent_fov_settings_open,
-        lmb,
-        rx,
-        cy + 155,
-        right_w,
-        "FOV Size",
-        "silent_fov",
-        10,
-        600,
-        "int"
-    )
-
-    -- Color preview shares the FOV Enabled row.
-    color_preview(silent_swatch_x, silent_swatch_y,
-        silent_swatch_s, silent_swatch_s, FALLEN_SILENT_FOV_COLOR())
-
-    if clicked
-        and not A.silent_fov_settings_open
-        and hover(
-            mx,
-            my,
-            silent_swatch_x,
-            silent_swatch_y,
-            silent_swatch_s,
-            silent_swatch_s
-        )
-    then
-        FALLEN_COLOR_INPUT_STOP(true)
-
-        local prefix =
-            "silent_fov"
-
-        if A.world_color_picker_open
-            and A.world_color_picker_key == prefix
-        then
-            A.world_color_picker_open =
-                false
-
-            A.world_color_picker_drag =
-                nil
-        else
-            A.world_color_picker_key =
-                prefix
-
-            A.world_color_picker_open =
-                true
-
-            A.world_color_picker_drag =
-                nil
-
-            A.world_color_picker_anchor_x =
-                FALLEN_UI_X(
-                    silent_swatch_x
-                )
-
-            A.world_color_picker_anchor_y =
-                FALLEN_UI_Y(
-                    silent_swatch_y
-                )
-
-            A.world_color_picker_anchor_w =
-                FALLEN_UI_LEN(
-                    silent_swatch_s
-                )
-
-            A.world_color_picker_anchor_h =
-                FALLEN_UI_LEN(
-                    silent_swatch_s
-                )
-        end
-
-        numeric_stop(true)
-    end
-
-    -- Draw the dropdown last so it unfolds over the rows below it.
-    local dropdown_hot =
-        FALLEN_DRAW_SILENT_PART_DROPDOWN(
-            mx,
-            my,
-            clicked,
-            field_x,
-            dropdown_y,
-            field_w
-        )
-
-    -- Click outside closes it, exactly like a normal settings dropdown.
-    if clicked
-        and A.silent_part_dropdown_open
-        and not field_hot
-        and not dropdown_hot
-    then
-        A.silent_part_dropdown_open =
-            false
-    end
-
-    FALLEN_DRAW_SILENT_FOV_SETTINGS_POPUP(
-        mx,
-        my,
-        clicked,
-        lmb,
-        silent_fov_dots_x,
-        silent_fov_dots_y
-    )
 end
 
 
@@ -10997,7 +9323,6 @@ _G.FALLEN_RCS_LAST_ERROR = nil
 local FALLEN_RCS = (function()
     local M = {}
     local LMB = 0x01
-    local AFTER_FIRE_MS = 150
     local MAX_RECOIL_DEG = 20
     local CURSOR_JUMP_PX = 200
     local EDGE_PX = 2
@@ -11418,10 +9743,16 @@ local FALLEN_RCS = (function()
         st.last_tick_ms = now
         local smooth_alpha = get_smooth_alpha(dt)
         local held = key_down(LMB)
-        if held then st.fire_end = now + AFTER_FIRE_MS end
+        if not held or st.last_strength ~= S.rcs_strength then
+            st.debt_p, st.debt_y = 0, 0
+            pending_p, pending_y = 0, 0
+        end
+        st.last_strength = S.rcs_strength
+        if not S.rcs_sideways then st.debt_y = 0 end
         sample_cursor()
         local p, y = M.angles()
         if p == nil or y == nil then
+            clear_tracking()
             st.status = "camera angle API unavailable"
             _G.FALLEN_RCS_STATUS = st.status
             return
@@ -11444,20 +9775,18 @@ local FALLEN_RCS = (function()
         local dp = (p - st.prev_p) - pending_p
         local dy = wrap(y - st.prev_y) - pending_y
         local owed = math.abs(st.debt_p) + math.abs(st.debt_y) > 0.003
+        if math.abs(st.ux) >= USER_PX_X then st.debt_y = 0 end
+        if math.abs(st.uy) >= USER_PX_Y then st.debt_p = 0 end
+        owed = math.abs(st.debt_p) + math.abs(st.debt_y) > 0.003
         if math.abs(dp) < 1e-4 and math.abs(dy) < 1e-4 then
-            if owed then glide(p, y, smooth_alpha) end
+            if held and owed then glide(p, y, smooth_alpha) end
+            st.ux, st.uy = 0, 0
             st.status = held and "tracking shot" or "ready"
             _G.FALLEN_RCS_STATUS = st.status
             return
         end
         pending_p, pending_y = 0, 0
-        if now > st.fire_end then
-            if owed then
-                glide(p, y, smooth_alpha)
-                st.ux, st.uy = 0, 0
-                _G.FALLEN_RCS_STATUS = st.status
-                return
-            end
+        if not held then
             st.debt_p, st.debt_y = 0, 0
             calibrate(now, dp, dy)
             st.prev_p, st.prev_y, st.ux, st.uy = p, y, 0, 0
@@ -11488,10 +9817,10 @@ local FALLEN_RCS = (function()
             strength = bound(strength * (1 + humanize * st.human_roll), 0, 1.25)
         end
         local fix_p, fix_y
-        if st.blind_y then
+        if manual_y then
+            st.debt_p, fix_p = 0, 0
+        elseif st.blind_y then
             fix_p = dp > 0 and -dp * strength or 0
-        elseif manual_y then
-            fix_p = 0
         else
             fix_p = -recoil_p * strength
         end
@@ -11563,1435 +9892,6 @@ hooks.on_render(function()
     end
 end)
 
-
-function FALLEN_SILENT_NORMALIZE_KEY(
-    value
-)
-    local out =
-        string.lower(
-            tostring(
-                value
-                or ""
-            )
-        )
-
-    return string.gsub(
-        out,
-        "[^%w]",
-        ""
-    )
-end
-
-
-function FALLEN_SILENT_LIVE_SECTION()
-    if not cheat then
-        return nil
-    end
-
-    return cheat.silent_aim
-end
-
-
-function FALLEN_SILENT_SECTION_KEYS()
-    local sa =
-        FALLEN_SILENT_LIVE_SECTION()
-
-    if not sa
-        or type(sa._keys) ~= "function"
-    then
-        return nil
-    end
-
-    local ok, keys =
-        pcall(function()
-            return sa:_keys()
-        end)
-
-    if ok
-        and type(keys) == "table"
-    then
-        return keys
-    end
-
-    return nil
-end
-
-
-function FALLEN_SILENT_KEY_TYPE(
-    key
-)
-    local sa =
-        FALLEN_SILENT_LIVE_SECTION()
-
-    if not sa
-        or not key
-        or type(sa._type) ~= "function"
-    then
-        return nil
-    end
-
-    local ok, value =
-        pcall(function()
-            return sa:_type(key)
-        end)
-
-    if ok then
-        return tostring(
-            value
-            or ""
-        )
-    end
-
-    return nil
-end
-
-
-function FALLEN_SILENT_FIND_LIVE_KEY(
-    purpose
-)
-    A.silent_live_keys =
-        A.silent_live_keys
-        or {}
-
-    local cached =
-        A.silent_live_keys[purpose]
-
-    if cached then
-        return cached
-    end
-
-    local keys =
-        FALLEN_SILENT_SECTION_KEYS()
-
-    local wanted = nil
-
-    if purpose == "sticky" then
-        wanted = {
-            "sticky_aim",
-            "stickyaim",
-            "sticky",
-            "sticky_target",
-            "stickytarget",
-            "target_lock",
-            "targetlock",
-            "lock_target",
-            "locktarget",
-        }
-    elseif purpose == "max_distance" then
-        wanted = {
-            "max_distance",
-            "maxdistance",
-            "max_dist",
-            "maxdist",
-            "target_distance",
-            "targetdistance",
-            "distance",
-            "max_range",
-            "maxrange",
-            "range",
-        }
-    elseif purpose == "team_check" then
-        wanted = {
-            "team_check",
-            "teamcheck",
-        }
-    elseif purpose == "target_part" then
-        wanted = {
-            "target_part",
-            "targetpart",
-            "hit_part",
-            "hitpart",
-        }
-    elseif purpose == "magic_bullet" then
-        wanted = {
-            "magic_bullet",
-            "magicbullet",
-        }
-    elseif purpose == "enabled" then
-        wanted = {
-            "enabled",
-        }
-    elseif purpose == "key" then
-        wanted = {
-            "key",
-            "aim_key",
-            "aimkey",
-            "silent_key",
-            "silentkey",
-            "hotkey",
-            "bind",
-            "keybind",
-        }
-    elseif purpose == "key_mode" then
-        wanted = {
-            "key_mode",
-            "keymode",
-            "bind_mode",
-            "bindmode",
-        }
-    elseif purpose == "fov" then
-        wanted = {
-            "fov",
-            "fov_size",
-            "fovsize",
-        }
-    elseif purpose == "fov_only" then
-        wanted = {
-            "fov_enabled",
-            "fovenabled",
-            "enabled_fov",
-            "enabledfov",
-            "fov_only",
-            "fovonly",
-            "use_fov",
-            "usefov",
-            "fov_check",
-            "fovcheck",
-            "check_fov",
-            "checkfov",
-            "limit_fov",
-            "limitfov",
-            "fov_limit",
-            "fovlimit",
-        }
-    end
-
-    if type(wanted) ~= "table" then
-        return nil
-    end
-
-    -- _keys() is the preferred source of truth. If this build does not
-    -- expose it for some reason, fall back to the documented/common field
-    -- names and let the protected assignment decide whether the field exists.
-    if type(keys) ~= "table" then
-        if purpose == "enabled" then
-            return "enabled"
-        elseif purpose == "team_check" then
-            return "team_check"
-        elseif purpose == "target_part" then
-            return "target_part"
-        elseif purpose == "magic_bullet" then
-            return "magic_bullet"
-        elseif purpose == "sticky" then
-            return "sticky_aim"
-        elseif purpose == "max_distance" then
-            return "max_distance"
-        elseif purpose == "key" then
-            return "key"
-        elseif purpose == "key_mode" then
-            return "key_mode"
-        elseif purpose == "fov" then
-            return "fov"
-        elseif purpose == "fov_only" then
-            local sa =
-                FALLEN_SILENT_LIVE_SECTION()
-
-            if sa then
-                local probes = {
-                    "fov_enabled",
-                    "fov_only",
-                    "use_fov",
-                    "fov_check",
-                    "fov_limit",
-                }
-
-                for _, probe in ipairs(probes) do
-                    local ok_probe, probe_value =
-                        pcall(function()
-                            return sa[probe]
-                        end)
-
-                    if ok_probe
-                        and type(probe_value) == "boolean"
-                    then
-                        return probe
-                    end
-                end
-            end
-
-            return nil
-        end
-
-        return nil
-    end
-
-    -- Exact/alias pass first.
-    for _, candidate in ipairs(wanted) do
-        local cn =
-            FALLEN_SILENT_NORMALIZE_KEY(
-                candidate
-            )
-
-        for _, key in ipairs(keys) do
-            local kn =
-                FALLEN_SILENT_NORMALIZE_KEY(
-                    key
-                )
-
-            if kn == cn then
-                A.silent_live_keys[purpose] =
-                    tostring(key)
-
-                return tostring(key)
-            end
-        end
-    end
-
-    -- Semantic fallback, still constrained to real keys from _keys().
-    for _, key in ipairs(keys) do
-        local raw =
-            tostring(key)
-
-        local kn =
-            FALLEN_SILENT_NORMALIZE_KEY(
-                raw
-            )
-
-        local match = false
-
-        if purpose == "sticky" then
-            match =
-                string.find(
-                    kn,
-                    "sticky",
-                    1,
-                    true
-                ) ~= nil
-                or (
-                    string.find(
-                        kn,
-                        "target",
-                        1,
-                        true
-                    )
-                    and string.find(
-                        kn,
-                        "lock",
-                        1,
-                        true
-                    )
-                )
-        elseif purpose == "max_distance" then
-            match =
-                (
-                    string.find(
-                        kn,
-                        "max",
-                        1,
-                        true
-                    )
-                    and (
-                        string.find(
-                            kn,
-                            "dist",
-                            1,
-                            true
-                        )
-                        or string.find(
-                            kn,
-                            "range",
-                            1,
-                            true
-                        )
-                    )
-                )
-                or kn == "distance"
-                or kn == "range"
-        elseif purpose == "fov_only" then
-            local has_fov =
-                string.find(
-                    kn,
-                    "fov",
-                    1,
-                    true
-                ) ~= nil
-
-            local has_toggle_word =
-                string.find(
-                    kn,
-                    "enable",
-                    1,
-                    true
-                ) ~= nil
-                or string.find(
-                    kn,
-                    "only",
-                    1,
-                    true
-                ) ~= nil
-                or string.find(
-                    kn,
-                    "use",
-                    1,
-                    true
-                ) ~= nil
-                or string.find(
-                    kn,
-                    "check",
-                    1,
-                    true
-                ) ~= nil
-                or string.find(
-                    kn,
-                    "limit",
-                    1,
-                    true
-                ) ~= nil
-
-            match =
-                has_fov
-                and has_toggle_word
-        end
-
-        if match then
-            local field_type =
-                FALLEN_SILENT_KEY_TYPE(
-                    raw
-                )
-
-            if purpose == "sticky" then
-                if field_type == nil
-                    or field_type == ""
-                    or field_type == "bool"
-                then
-                    A.silent_live_keys[purpose] =
-                        raw
-
-                    return raw
-                end
-            elseif purpose == "max_distance" then
-                if field_type == nil
-                    or field_type == ""
-                    or field_type == "int"
-                    or field_type == "float"
-                then
-                    A.silent_live_keys[purpose] =
-                        raw
-
-                    return raw
-                end
-            elseif purpose == "fov_only" then
-                if field_type == nil
-                    or field_type == ""
-                    or field_type == "bool"
-                then
-                    A.silent_live_keys[purpose] =
-                        raw
-
-                    return raw
-                end
-            end
-        end
-    end
-
-    return nil
-end
-
-
-function FALLEN_SILENT_READ_FIELD(
-    purpose
-)
-    local sa =
-        FALLEN_SILENT_LIVE_SECTION()
-
-    if not sa then
-        return nil
-    end
-
-    local key =
-        FALLEN_SILENT_FIND_LIVE_KEY(
-            purpose
-        )
-
-    if not key then
-        return nil
-    end
-
-    local ok, value =
-        pcall(function()
-            return sa[key]
-        end)
-
-    if ok then
-        return value
-    end
-
-    return nil
-end
-
-
-function FALLEN_SILENT_WRITE_FIELD(
-    purpose,
-    value
-)
-    local sa =
-        FALLEN_SILENT_LIVE_SECTION()
-
-    if not sa then
-        return false
-    end
-
-    local key =
-        FALLEN_SILENT_FIND_LIVE_KEY(
-            purpose
-        )
-
-    if not key then
-        return false
-    end
-
-    local ok =
-        pcall(function()
-            sa[key] =
-                value
-        end)
-
-    return ok == true
-end
-
-
-function FALLEN_SILENT_KEYBIND_CACHE()
-    if not cheat or not cheat.keybinds then
-        return nil
-    end
-
-    local kb = cheat.keybinds
-    local cache = A.silent_keybind_cache
-
-    if type(cache) == "table" and cache.owner == kb then
-        return cache
-    end
-
-    cache = {
-        owner = kb,
-        toggled = {},
-        active = {},
-    }
-
-    local seen_toggled = {}
-    local seen_active = {}
-
-    local function add(list, seen, raw)
-        raw = tostring(raw or "")
-        if raw ~= "" and not seen[raw] then
-            seen[raw] = true
-            list[#list + 1] = raw
-        end
-    end
-
-    if type(kb._keys) == "function" then
-        local ok, keys = pcall(function() return kb:_keys() end)
-        if ok and type(keys) == "table" then
-            for i = 1, #keys do
-                local raw = tostring(keys[i])
-                local normalized = FALLEN_SILENT_NORMALIZE_KEY(raw)
-                if string.find(normalized, "silent", 1, true) then
-                    if string.find(normalized, "toggled", 1, true) then
-                        add(cache.toggled, seen_toggled, raw)
-                    elseif string.find(normalized, "active", 1, true) then
-                        add(cache.active, seen_active, raw)
-                    end
-                end
-            end
-        end
-    end
-
-    -- Known fallbacks cost nothing and cover builds without _keys().
-    add(cache.toggled, seen_toggled, "silent_aim_toggled")
-    add(cache.toggled, seen_toggled, "silent_toggled")
-    add(cache.active, seen_active, "silent_aim_active")
-    add(cache.active, seen_active, "silent_active")
-
-    A.silent_keybind_cache = cache
-    return cache
-end
-
-
-function FALLEN_SILENT_CLEAR_TOGGLE_LATCH()
-    if not cheat or not cheat.keybinds then
-        return
-    end
-
-    local cache = FALLEN_SILENT_KEYBIND_CACHE()
-    if not cache then return end
-
-    local kb = cheat.keybinds
-
-    for i = 1, #cache.toggled do
-        local raw = cache.toggled[i]
-        pcall(function() kb[raw] = false end)
-    end
-
-    for i = 1, #cache.active do
-        local raw = cache.active[i]
-        pcall(function() kb[raw] = false end)
-    end
-end
-
-
-function FALLEN_SILENT_FORCE_HOLD()
-    -- Preserve the old HOLD default, but respect a selected Toggle bind.
-    -- The stock API documents 0 = Hold, 1 = Toggle.
-    local toggled_mode = S.silent_bind_mode == "Toggle"
-    FALLEN_SILENT_WRITE_FIELD("key_mode", toggled_mode and 1 or 0)
-
-    if not cheat or not cheat.keybinds or toggled_mode then
-        return
-    end
-
-    local cache = FALLEN_SILENT_KEYBIND_CACHE()
-    if not cache then return end
-
-    local kb = cheat.keybinds
-    for i = 1, #cache.toggled do
-        local raw = cache.toggled[i]
-        pcall(function() kb[raw] = false end)
-    end
-end
-
-function FALLEN_SILENT_SET_ENABLED(
-    value
-)
-    value =
-        value == true
-
-    S.silent_enabled =
-        value
-
-    local sa =
-        FALLEN_SILENT_LIVE_SECTION()
-
-    if not sa then
-        return
-    end
-
-    -- Make sure the selected bind is present before touching the master.
-    FALLEN_SILENT_SET_KEY(
-        S.silent_key
-    )
-
-    FALLEN_SILENT_FORCE_HOLD()
-
-    -- THIS is the real stock feature master.
-    if cheat
-        and type(cheat.enable) == "function"
-    then
-        pcall(function()
-            cheat.enable(
-                "silent_aim",
-                value
-            )
-        end)
-    end
-
-    -- cheat.enable can alter keybind state; restore the known-good HOLD setup
-    -- immediately after changing the master.
-    FALLEN_SILENT_SET_KEY(
-        S.silent_key
-    )
-
-    FALLEN_SILENT_FORCE_HOLD()
-
-    FALLEN_SILENT_WRITE_FIELD(
-        "enabled",
-        value
-    )
-
-    FALLEN_SILENT_WRITE_FIELD(
-        "method",
-        2
-    )
-
-    FALLEN_SILENT_CLEAR_TOGGLE_LATCH()
-
-    A.silent_api_last_enabled =
-        value
-end
-
-
-function FALLEN_SILENT_SET_MAGIC_BULLET(
-    value
-)
-    value =
-        value == true
-
-    S.silent_magic_bullet =
-        value
-
-    FALLEN_SILENT_WRITE_FIELD(
-        "magic_bullet",
-        value
-    )
-end
-
-
-function FALLEN_SHARED_AIM_SECTION()
-    -- Silent FOV mirrors ONLY the stock Aimbot FOV visual controls.
-    -- This does not enable stock Aimbot and does not touch its targeting logic.
-    if cheat
-        and cheat.aimbot
-    then
-        return cheat.aimbot
-    end
-
-    return nil
-end
-
-
-function FALLEN_SILENT_SET_TEAM_CHECK(
-    value
-)
-    value =
-        value == true
-
-    S.silent_team_check =
-        value
-
-    -- Mirror into silent_aim too when this build exposes the same field.
-    FALLEN_SILENT_WRITE_FIELD(
-        "team_check",
-        value
-    )
-end
-
-
-function FALLEN_SILENT_SET_STICKY(
-    value
-)
-    value =
-        value == true
-
-    S.silent_sticky_aim =
-        value
-
-    FALLEN_SILENT_WRITE_FIELD(
-        "sticky",
-        value
-    )
-end
-
-
-function FALLEN_SILENT_SET_MAX_DISTANCE(
-    value
-)
-    local distance =
-        math.floor(
-            clamp(
-                tonumber(value)
-                or 1200,
-                50,
-                3000
-            )
-            + 0.5
-        )
-
-    S.silent_max_dist =
-        distance
-
-    -- Mirror to silent section too if available.
-    FALLEN_SILENT_WRITE_FIELD(
-        "max_distance",
-        distance
-    )
-end
-
-
-function FALLEN_SILENT_SET_TARGET_PART(
-    value
-)
-    local part =
-        tostring(
-            value
-            or "Head"
-        )
-
-    local index = 0
-
-    if part == "Torso" then
-        index = 1
-    elseif part == "Closest"
-        or part == "Feet"
-    then
-        index = 2
-        part = "Closest"
-    end
-
-    S.silent_target_part =
-        part
-
-    -- Some builds also expose target_part inside silent_aim; mirror it.
-    FALLEN_SILENT_WRITE_FIELD(
-        "target_part",
-        index
-    )
-end
-
-
-function FALLEN_SILENT_SET_KEY(
-    value
-)
-    local vk =
-        math.floor(
-            clamp(
-                tonumber(value)
-                or 0,
-                0,
-                255
-            )
-            + 0.5
-        )
-
-    S.silent_key =
-        vk
-
-    FALLEN_SILENT_WRITE_FIELD(
-        "key",
-        vk
-    )
-end
-
-
-function FALLEN_FOV_BOOL_FIELD_IS_CANDIDATE(
-    section,
-    raw_key
-)
-    local raw =
-        tostring(
-            raw_key
-            or ""
-        )
-
-    local kn =
-        FALLEN_SILENT_NORMALIZE_KEY(
-            raw
-        )
-
-    if string.find(
-        kn,
-        "fov",
-        1,
-        true
-    ) == nil
-    then
-        return false
-    end
-
-    -- Do not touch presentation/detail booleans that are not the master FOV switch.
-    local reject_words = {
-        "color",
-        "glow",
-        "filled",
-        "fill",
-        "rainbow",
-        "gradient",
-        "style",
-        "alpha",
-    }
-
-    for _, word in ipairs(reject_words) do
-        if string.find(
-            kn,
-            word,
-            1,
-            true
-        ) ~= nil
-        then
-            return false
-        end
-    end
-
-    local field_type = nil
-
-    if section
-        and type(section._type) == "function"
-    then
-        local ok_type, t =
-            pcall(function()
-                return section:_type(
-                    raw
-                )
-            end)
-
-        if ok_type then
-            field_type =
-                tostring(
-                    t
-                    or ""
-                ):lower()
-        end
-    end
-
-    if field_type ~= nil
-        and field_type ~= ""
-        and field_type ~= "bool"
-    then
-        return false
-    end
-
-    -- If _type is unavailable, verify the live value is actually boolean.
-    if field_type == nil
-        or field_type == ""
-    then
-        local ok_value, current =
-            pcall(function()
-                return section[raw]
-            end)
-
-        if ok_value
-            and current ~= nil
-            and type(current) ~= "boolean"
-        then
-            return false
-        end
-    end
-
-    local toggle_words = {
-        "show",
-        "enable",
-        "enabled",
-        "use",
-        "check",
-        "draw",
-        "visible",
-        "limit",
-        "only",
-        "active",
-    }
-
-    for _, word in ipairs(toggle_words) do
-        if string.find(
-            kn,
-            word,
-            1,
-            true
-        ) ~= nil
-        then
-            return true
-        end
-    end
-
-    -- Some builds may simply expose a boolean named "aimbot_fov".
-    return
-        kn == "aimbotfov"
-        or kn == "silentfov"
-        or kn == "fov"
-end
-
-
-function FALLEN_FOV_WRITE_ALL_BOOL_FIELDS(
-    section,
-    value,
-    section_name
-)
-    if not section then
-        return {}
-    end
-
-    local changed = {}
-
-    local keys = nil
-
-    if type(section._keys) == "function" then
-        local ok_keys, out =
-            pcall(function()
-                return section:_keys()
-            end)
-
-        if ok_keys
-            and type(out) == "table"
-        then
-            keys = out
-        end
-    end
-
-    if type(keys) == "table" then
-        for _, raw_key in ipairs(keys) do
-            local raw =
-                tostring(raw_key)
-
-            if FALLEN_FOV_BOOL_FIELD_IS_CANDIDATE(
-                section,
-                raw
-            )
-            then
-                local ok_write =
-                    pcall(function()
-                        section[raw] =
-                            value
-                    end)
-
-                if ok_write then
-                    changed[
-                        #changed + 1
-                    ] =
-                        tostring(
-                            section_name
-                            or "section"
-                        )
-                        .. "."
-                        .. raw
-                end
-            end
-        end
-    end
-
-    return changed
-end
-
-
-function FALLEN_SILENT_SET_FOV_ENABLED(
-    value
-)
-    value =
-        value == true
-
-    S.silent_fov_enabled =
-        value
-
-    -- Keep custom Aimbot FOV completely independent.
-    -- Silent must never mutate S.aim_fov_enabled.
-
-    local changed_any =
-        false
-
-    local aimbot =
-        FALLEN_SHARED_AIM_SECTION()
-
-    local a_fields =
-        FALLEN_FOV_WRITE_ALL_BOOL_FIELDS(
-            aimbot,
-            value,
-            "aimbot"
-        )
-
-    if #a_fields > 0 then
-        changed_any =
-            true
-    end
-
-    local silent =
-        FALLEN_SILENT_LIVE_SECTION()
-
-    local s_fields =
-        FALLEN_FOV_WRITE_ALL_BOOL_FIELDS(
-            silent,
-            value,
-            "silent_aim"
-        )
-
-    if #s_fields > 0 then
-        changed_any =
-            true
-    end
-
-    -- Documented fallback for builds where _keys() is unavailable.
-    if not changed_any
-        and aimbot
-    then
-        pcall(function()
-            aimbot.show_fov =
-                value
-        end)
-    end
-
-    return true
-end
-
-
-function FALLEN_SILENT_SET_FOV(
-    value
-)
-    local fov =
-        math.floor(
-            clamp(
-                tonumber(value)
-                or 180,
-                10,
-                600
-            )
-            + 0.5
-        )
-
-    S.silent_fov =
-        fov
-
-    -- Silent target FOV.
-    local sa =
-        FALLEN_SILENT_LIVE_SECTION()
-
-    if sa then
-        pcall(function()
-            sa.fov =
-                fov
-        end)
-    end
-
-    -- Our Aimbot remains custom and is NOT enabled/controlled here.
-    -- The stock Aimbot FOV number is touched only as a visual radius mirror.
-    if S.silent_fov_enabled == true then
-        FALLEN_SYNC_STOCK_FOV_VISUAL(
-            fov,
-            FALLEN_SILENT_FOV_COLOR()
-        )
-    end
-
-    FALLEN_SILENT_SET_FOV_ENABLED(
-        S.silent_fov_enabled == true
-    )
-end
-
-
-function FALLEN_SILENT_UI_VALUE_CHANGED(
-    key,
-    value
-)
-    key =
-        tostring(
-            key
-            or ""
-        )
-
-    if key == "silent_enabled" then
-        FALLEN_SILENT_SET_ENABLED(
-            value == true
-        )
-
-        return
-    end
-
-    if key == "silent_team_check" then
-        FALLEN_SILENT_SET_TEAM_CHECK(
-            value
-        )
-
-        return
-    end
-
-    if key == "silent_sticky_aim" then
-        FALLEN_SILENT_SET_STICKY(
-            value
-        )
-
-        return
-    end
-
-    if key == "silent_max_dist" then
-        FALLEN_SILENT_SET_MAX_DISTANCE(
-            value
-        )
-
-        return
-    end
-
-    if key == "silent_target_part" then
-        FALLEN_SILENT_SET_TARGET_PART(
-            value
-        )
-
-        return
-    end
-
-    if key == "silent_fov_enabled" then
-        FALLEN_SILENT_SET_FOV_ENABLED(
-            value
-        )
-
-        return
-    end
-
-    if key == "silent_fov" then
-        FALLEN_SILENT_SET_FOV(
-            value
-        )
-
-        return
-    end
-
-    if key == "silent_key" then
-        FALLEN_SILENT_SET_KEY(
-            value
-        )
-
-        return
-    end
-
-    if key == "silent_magic_bullet" then
-        FALLEN_SILENT_SET_MAGIC_BULLET(
-            value == true
-        )
-
-        return
-    end
-end
-
-
-function FALLEN_SILENT_SYNC_UI_FROM_LIVE()
-    -- Silent reads only from cheat.silent_aim. Never import anything from
-    -- cheat.aimbot: our normal Aimbot is entirely custom/local.
-    if not S.visible then
-        local live_enabled =
-            FALLEN_SILENT_READ_FIELD(
-                "enabled"
-            )
-
-        if live_enabled ~= nil then
-            S.silent_enabled =
-                live_enabled == true
-        end
-
-        local live_team =
-            FALLEN_SILENT_READ_FIELD(
-                "team_check"
-            )
-
-        if live_team ~= nil then
-            S.silent_team_check =
-                live_team == true
-        end
-
-        local live_sticky =
-            FALLEN_SILENT_READ_FIELD(
-                "sticky"
-            )
-
-        if live_sticky ~= nil then
-            S.silent_sticky_aim =
-                live_sticky == true
-        end
-
-        local live_distance =
-            tonumber(
-                FALLEN_SILENT_READ_FIELD(
-                    "max_distance"
-                )
-            )
-
-        if live_distance then
-            S.silent_max_dist =
-                clamp(
-                    live_distance,
-                    50,
-                    3000
-                )
-        end
-
-        local live_part =
-            tonumber(
-                FALLEN_SILENT_READ_FIELD(
-                    "target_part"
-                )
-            )
-
-        if live_part ~= nil then
-            if live_part == 1 then
-                S.silent_target_part =
-                    "Torso"
-            elseif live_part == 2 then
-                S.silent_target_part =
-                    "Closest"
-            else
-                S.silent_target_part =
-                    "Head"
-            end
-        end
-
-        local live_key =
-            tonumber(
-                FALLEN_SILENT_READ_FIELD(
-                    "key"
-                )
-            )
-
-        if live_key ~= nil
-            and not A.silent_bind_listening
-        then
-            S.silent_key =
-                math.floor(
-                    clamp(
-                        live_key,
-                        0,
-                        255
-                    )
-                    + 0.5
-                )
-        end
-
-        local live_fov =
-            tonumber(
-                FALLEN_SILENT_READ_FIELD(
-                    "fov"
-                )
-            )
-
-        if live_fov then
-            S.silent_fov =
-                clamp(
-                    live_fov,
-                    10,
-                    600
-                )
-        end
-
-        local magic =
-            FALLEN_SILENT_READ_FIELD(
-                "magic_bullet"
-            )
-
-        if magic ~= nil then
-            S.silent_magic_bullet =
-                magic == true
-        end
-    end
-end
-
-
-function FALLEN_SILENT_TICK()
-    local sa =
-        FALLEN_SILENT_LIVE_SECTION()
-
-    if not sa then
-        return
-    end
-
-    local bind_vk =
-        math.floor(
-            tonumber(S.silent_key)
-            or 0
-        )
-
-    local master_on =
-        S.silent_enabled == true
-
-    local should_active =
-        false
-
-    local toggle_latch =
-        false
-
-    if bind_vk > 0 then
-        local phys = FALLEN_BIND_ACTIVE("silent")
-        should_active = master_on and phys
-        toggle_latch = (S.silent_bind_mode == "Toggle") and should_active or false
-    else
-        -- key == 0 ("None"): always active when master toggle is ON.
-        should_active = master_on
-        toggle_latch = master_on
-        A.bind_latch_silent = master_on
-        A.bind_prev_silent = false
-    end
-
-    if A.silent_method_synced ~= true then
-        pcall(function()
-            sa.method = 2
-        end)
-        A.silent_method_synced = true
-    end
-
-    local want_km = (bind_vk <= 0 or S.silent_bind_mode == "Toggle") and 1 or 0
-    if A.silent_last_km ~= want_km then
-        FALLEN_SILENT_WRITE_FIELD("key_mode", want_km)
-        A.silent_last_km = want_km
-    end
-
-    if A.silent_api_last_enabled ~= master_on then
-        if cheat and type(cheat.enable) == "function" then
-            pcall(cheat.enable, "silent_aim", master_on)
-        end
-        pcall(function() sa.enabled = master_on end)
-        A.silent_api_last_enabled = master_on
-    elseif S.visible then
-        pcall(function()
-            sa.enabled = master_on
-            sa.magic_bullet = S.silent_magic_bullet == true
-        end)
-    end
-
-    local now = tick()
-    if cheat and cheat.keybinds then
-        local kb_dirty =
-            A.silent_kb_last_toggled ~= toggle_latch
-            or A.silent_kb_last_active ~= should_active
-            or A.silent_kb_last_vk ~= bind_vk
-            or (now - (tonumber(A.silent_kb_last_sync) or 0)) >= 0.50
-
-        if kb_dirty then
-            local cache = FALLEN_SILENT_KEYBIND_CACHE()
-            if cache then
-                local kb = cheat.keybinds
-                for i = 1, #cache.toggled do
-                    local raw = cache.toggled[i]
-                    pcall(function() kb[raw] = toggle_latch end)
-                end
-                for i = 1, #cache.active do
-                    local raw = cache.active[i]
-                    pcall(function() kb[raw] = should_active end)
-                end
-            end
-            A.silent_kb_last_toggled = toggle_latch
-            A.silent_kb_last_active = should_active
-            A.silent_kb_last_vk = bind_vk
-            A.silent_kb_last_sync = now
-        end
-    end
-
-    local want_fov_en = S.silent_fov_enabled == true
-    local silent_runtime_fov =
-        math.floor(
-            clamp(
-                tonumber(S.silent_fov)
-                or 180,
-                10,
-                600
-            )
-            + 0.5
-        )
-
-    if A.silent_last_fov_en ~= want_fov_en then
-        FALLEN_SILENT_SET_FOV_ENABLED(want_fov_en)
-        A.silent_last_fov_en = want_fov_en
-    end
-
-    if A.silent_last_fov ~= silent_runtime_fov then
-        pcall(function()
-            sa.fov = silent_runtime_fov
-        end)
-        A.silent_last_fov = silent_runtime_fov
-        if want_fov_en then
-            FALLEN_SYNC_STOCK_FOV_VISUAL(
-                silent_runtime_fov,
-                FALLEN_SILENT_FOV_COLOR()
-            )
-            A.silent_last_fov_col_t = now
-        end
-    elseif want_fov_en
-        and (
-            S.visible
-            or (now - (tonumber(A.silent_last_fov_col_t) or 0)) >= 0.50
-        )
-    then
-        local fcol = FALLEN_SILENT_FOV_COLOR()
-        local fsig = string.format(
-            "%.3f:%.3f:%.3f:%.3f:%d",
-            fcol[1] or 0,
-            fcol[2] or 0,
-            fcol[3] or 0,
-            fcol[4] or 1,
-            silent_runtime_fov
-        )
-        if A.silent_last_fov_sig ~= fsig then
-            A.silent_last_fov_sig = fsig
-            FALLEN_SYNC_STOCK_FOV_VISUAL(silent_runtime_fov, fcol)
-        end
-        A.silent_last_fov_col_t = now
-    end
-
-    if not S.visible then
-        if now - (tonumber(A.silent_last_live_sync) or 0) >= 0.5 then
-            A.silent_last_live_sync = now
-            FALLEN_SILENT_SYNC_UI_FROM_LIVE()
-        end
-    end
-end
 
 function FALLEN_CUSTOM_FOV_CENTER()
     -- Primary: game crosshair position (camera center in first-person / aim lock).
@@ -13333,65 +10233,6 @@ function FALLEN_DRAW_ONE_CUSTOM_FOV(
 end
 
 
-function FALLEN_DRAW_CUSTOM_FOVS()
-    -- Aim FOV removed cleanly; keep Silent FOV independent.
-    S.aim_fov_enabled = false
-
-    -- Separate Silent FOV using its own radius/color/glow settings.
-    FALLEN_DRAW_ONE_CUSTOM_FOV(
-        S.silent_fov_enabled == true,
-        S.silent_fov,
-        FALLEN_SILENT_FOV_COLOR(),
-        S.silent_fov_glow_enabled == true,
-        FALLEN_SILENT_FOV_GLOW_COLOR(),
-        S.silent_fov_glow_strength,
-        S.silent_fov_glow_spread,
-        S.silent_fov_filled == true
-    )
-end
-
-
-hooks.on_render(function()
-    if _G.FallenMenuReady ~= true then
-        return
-    end
-
-    pcall(
-        FALLEN_DRAW_CUSTOM_FOVS
-    )
-end)
-
-
--- Silent Aim bridge only keeps Raycast pinned and mirrors external cheat changes.
--- UI controls themselves write directly into cheat.silent_aim / cheat.enable.
-hooks.on_render(function()
-    if _G.FallenMenuReady ~= true then
-        return
-    end
-
-    local ok, err =
-        pcall(
-            FALLEN_SILENT_TICK
-        )
-
-    if not ok then
-        A.silent_last_error =
-            A.silent_last_error
-            or 0
-
-        if tick() - A.silent_last_error > 2 then
-            A.silent_last_error = tick()
-
-            if type(warn) == "function" then
-                warn(
-                    SYS
-                    .. "Silent Aim: "
-                    .. tostring(err)
-                )
-            end
-        end
-    end
-end)
 
 
 FALLEN_BT = FALLEN_BT or {
@@ -13477,35 +10318,27 @@ function FALLEN_BT_COLOR()
 end
 
 FALLEN_BT_IMAGE = FALLEN_BT_IMAGE or {
-    hitfx_spark_sheet_url = "https://fotovssylku.ru/i/roblox-10198439352-420.rgdMs",
-    hitfx_smokering_sheet_url = "https://fotovssylku.ru/i/roblox-12906276200-420.rgde9",
-    hitfx_particles_sheet_url = "https://fotovssylku.ru/i/roblox-14354336687-420.rgduw",
-    hitfx_test1_sheet_url = "https://fotovssylku.ru/i/%D0%9C%D0%BE%D0%BD%D0%BE%D1%85%D1%80%D0%BE%D0%BC%D0%BD%D0%B0%D1%8F-%D0%B0%D0%BD%D0%B8%D0%BC%D0%B0%D1%86%D0%B8%D1%8F-%D0%BC%D0%B0%D0%B3%D0%B8%D1%87%D0%B5%D1%81%D0%BA%D0%BE%D0%B3%D0%BE-%D0%B2%D0%B7%D1%80%D1%8B%D0%B2%D0%B0-%281%29.rg4bJ",
-    hitfx_test2_sheet_url = "https://fotovssylku.ru/i/%D0%90%D1%82%D0%BB%D0%B0%D1%81-%D0%BD%D0%B5%D0%BE%D0%BD%D0%BE%D0%B2%D1%8B%D1%85-%D0%BA%D0%BE%D1%81%D0%BC%D0%B8%D1%87%D0%B5%D1%81%D0%BA%D0%B8%D1%85-%D0%B2%D0%B8%D1%85%D1%80%D0%B5%D0%B9-4%C3%974.rg4YT",
-    hitfx_ice_sheet_url = "https://fotovssylku.ru/i/%D0%A1%D0%BF%D1%80%D0%B0%D0%B9%D1%82-%D0%BB%D0%B8%D1%81%D1%82-%D0%BB%D0%B5%D0%B4%D1%8F%D0%BD%D0%BE%D0%B3%D0%BE-%D0%B2%D0%B7%D1%80%D1%8B%D0%B2%D0%B0.rgBs4",
-    hitfx_crystal_sheet_url = "https://fotovssylku.ru/i/%D0%9A%D1%80%D0%B0%D1%81%D0%BD%D0%B0%D1%8F-%D0%B2%D0%B7%D1%80%D1%8B%D0%B2%D0%BD%D0%B0%D1%8F-%D1%8D%D0%BD%D0%B5%D1%80%D0%B3%D0%B8%D1%8F-16-%D0%BA%D0%B0%D0%B4%D1%80%D0%BE%D0%B2-VFX.rgFQA",
     bt_water_url = "https://fotovssylku.ru/i/roblox-12788927812-420-%281%29.rgxkd",
 }
 
 
 -- =========================================================
--- Hit Effect sprite-sheet loaders.
 -- IMPORTANT: exact same PAGE -> resolve -> LoadImage -> IsImageReady
 -- path used by the Aimbot tab icon. fotovssylku /i/... links are page
 -- URLs, so never feed these three raw page URLs to the generic preloader.
 -- =========================================================
 
-_G.FALLEN_HITFX_SHEET_STATE =
-    _G.FALLEN_HITFX_SHEET_STATE
+_G.FALLEN_BT_ASSET_SHEET_STATE =
+    _G.FALLEN_BT_ASSET_SHEET_STATE
     or {}
 
 
-function FALLEN_HITFX_SHEET_GET(key, page_url)
+function FALLEN_BT_ASSET_SHEET_GET(key, page_url)
     if type(key) ~= "string" or type(page_url) ~= "string" or page_url == "" then
         return nil
     end
 
-    local state = _G.FALLEN_HITFX_SHEET_STATE[key]
+    local state = _G.FALLEN_BT_ASSET_SHEET_STATE[key]
 
     if type(state) ~= "table" then
         state = {
@@ -13515,7 +10348,7 @@ function FALLEN_HITFX_SHEET_GET(key, page_url)
             ready = false,
             failed = false,
         }
-        _G.FALLEN_HITFX_SHEET_STATE[key] = state
+        _G.FALLEN_BT_ASSET_SHEET_STATE[key] = state
     end
 
     if state.source ~= page_url then
@@ -13572,57 +10405,9 @@ function FALLEN_HITFX_SHEET_GET(key, page_url)
     return handle
 end
 
-function FALLEN_HITFX_SPARK_SHEET_GET()
-    return FALLEN_HITFX_SHEET_GET(
-        "spark",
-        FALLEN_BT_IMAGE.hitfx_spark_sheet_url
-    )
-end
-
-function FALLEN_HITFX_SMOKERING_SHEET_GET()
-    return FALLEN_HITFX_SHEET_GET(
-        "smokering",
-        FALLEN_BT_IMAGE.hitfx_smokering_sheet_url
-    )
-end
-
-function FALLEN_HITFX_PARTICLES_SHEET_GET()
-    return FALLEN_HITFX_SHEET_GET(
-        "particles",
-        FALLEN_BT_IMAGE.hitfx_particles_sheet_url
-    )
-end
-
-function FALLEN_HITFX_TEST1_SHEET_GET()
-    return FALLEN_HITFX_SHEET_GET(
-        "test1",
-        FALLEN_BT_IMAGE.hitfx_test1_sheet_url
-    )
-end
-
-function FALLEN_HITFX_TEST2_SHEET_GET()
-    return FALLEN_HITFX_SHEET_GET(
-        "test2",
-        FALLEN_BT_IMAGE.hitfx_test2_sheet_url
-    )
-end
-
-function FALLEN_HITFX_ICE_SHEET_GET()
-    return FALLEN_HITFX_SHEET_GET(
-        "ice",
-        FALLEN_BT_IMAGE.hitfx_ice_sheet_url
-    )
-end
-
-function FALLEN_HITFX_CRYSTAL_SHEET_GET()
-    return FALLEN_HITFX_SHEET_GET(
-        "crystal",
-        FALLEN_BT_IMAGE.hitfx_crystal_sheet_url
-    )
-end
 
 function FALLEN_BT_WATER_IMAGE_GET()
-    return FALLEN_HITFX_SHEET_GET(
+    return FALLEN_BT_ASSET_SHEET_GET(
         "bt_water",
         FALLEN_BT_IMAGE.bt_water_url
     )
@@ -14252,9 +11037,6 @@ end
 
 function FALLEN_BT_FOV_RADIUS()
     local base = key_down(0x02) == true and 110 or 150
-    if S.silent_enabled == true then
-        return math.max(base, (tonumber(S.silent_fov) or 180) + 45)
-    end
     return base
 end
 
@@ -14773,8 +11555,8 @@ function FALLEN_PLAYER_HIT_POLL(now, active_shot, origin)
 
     if active_shot then
         gun_held = type(FALLEN_LOCAL_HOLDING_GUN) ~= "function" or FALLEN_LOCAL_HOLDING_GUN() == true
-        cx, cy = FALLEN_HITFX_FOV_CENTER()
-        local max_r = (S.silent_enabled == true) and math.max(180, (tonumber(S.silent_fov) or 180) + 60) or 220
+        cx, cy = FALLEN_BT_ASSET_FOV_CENTER()
+        local max_r = 220
         max_r_sq = max_r * max_r
     end
 
@@ -14834,10 +11616,6 @@ function FALLEN_PLAYER_HIT_POLL(now, active_shot, origin)
     end
 
     if best_hit then
-        if S.hit_effect_enabled == true and (now - (tonumber(A.last_hitfx_spawn) or 0)) > 0.05 then
-            FALLEN_HITFX_ADD(best_hit)
-            A.last_hitfx_spawn = now
-        end
         if S.bullet_tracer_enabled == true and origin and (now - (tonumber(A.last_bt_spawn) or 0)) > 0.04 then
             FALLEN_BT_ADD(origin, best_hit)
             A.last_bt_spawn = now
@@ -14948,7 +11726,6 @@ function FALLEN_BT_SHOT_TICK()
     FALLEN_PLAYER_HIT_POLL(now, true, origin)
 
     -- Heavy Workspace/VFX traversal is capped at 25 Hz during fire.
-    -- The shared generation lets Tracer + HitFX consume the same scan once.
     local current, generation =
         FALLEN_BT_VFX_SCAN(
             0.040,
@@ -16149,535 +12926,7 @@ function FALLEN_BT_TICK()
     FALLEN_BT_TEST_DRAW()
 end
 
-FALLEN_HITFX = FALLEN_HITFX or {
-    items = {},
-    target_key = nil,
-    last_hp = nil,
-    last_seen = 0,
-    last_spawn = 0,
-
-    -- Hit Effect has its own STRICT BloodPart-only VFX trigger.
-    vfx_seen = {},
-    vfx_prev_lmb = false,
-    vfx_watch_until = 0,
-    vfx_shot_time = nil,
-    vfx_shot_views = {},
-    vfx_shot_view_last = 0,
-}
-
-FALLEN_HITFX.vfx_seen =
-    FALLEN_HITFX.vfx_seen
-    or {}
-
-function FALLEN_HITFX_STYLE_INDEX()
-    local style = tostring(S.hit_effect_style or "Spark")
-
-    if A.hitfx_style_cache_name == style then
-        return tonumber(A.hitfx_style_cache_index) or 1
-    end
-
-    local index = 1
-    if style == "Spark" then
-        index = 1
-    elseif style == "SmokeRing" then
-        index = 2
-    elseif style == "particles.js" then
-        index = 3
-    elseif style == "Idk" then
-        index = 4
-    elseif style == "Cosmos" then
-        index = 5
-    elseif style == "Ice" then
-        index = 6
-    elseif style == "Crystal" then
-        index = 7
-    else
-        style = "Spark"
-        S.hit_effect_style = style
-    end
-
-    A.hitfx_style_cache_name = style
-    A.hitfx_style_cache_index = index
-    return index
-end
-
-function FALLEN_HITFX_IMAGE(
-    key,
-    url
-)
-    if key == "hitfx_spark_sheet" then
-        return FALLEN_HITFX_SPARK_SHEET_GET()
-    elseif key == "hitfx_smokering_sheet" then
-        return FALLEN_HITFX_SMOKERING_SHEET_GET()
-    elseif key == "hitfx_particles_sheet" then
-        return FALLEN_HITFX_PARTICLES_SHEET_GET()
-    elseif key == "hitfx_test1_sheet" then
-        return FALLEN_HITFX_TEST1_SHEET_GET()
-    elseif key == "hitfx_test2_sheet" then
-        return FALLEN_HITFX_TEST2_SHEET_GET()
-    elseif key == "hitfx_ice_sheet" then
-        return FALLEN_HITFX_ICE_SHEET_GET()
-    elseif key == "hitfx_crystal_sheet" then
-        return FALLEN_HITFX_CRYSTAL_SHEET_GET()
-    end
-
-    return
-        FALLEN_BT_IMAGE_GET(
-            key,
-            url
-        )
-end
-
-function FALLEN_HITFX_DRAW_IMAGE_UV(
-    handle,
-    x,
-    y,
-    w,
-    h,
-    r,
-    g,
-    b,
-    a,
-    u0,
-    v0,
-    u1,
-    v1,
-    rounding
-)
-    if not handle
-        or type(DrawImage) ~= "function"
-        or a <= 0.002
-    then
-        return false
-    end
-
-    local ok = pcall(
-        DrawImage,
-        handle,
-        x,
-        y,
-        w,
-        h,
-        r,
-        g,
-        b,
-        a,
-        rounding or math.max(2, math.min(w, h) * 0.08),
-        u0,
-        v0,
-        u1,
-        v1
-    )
-
-    if ok then
-        return true
-    end
-
-    return pcall(
-        DrawImage,
-        handle,
-        x,
-        y,
-        w,
-        h,
-        r,
-        g,
-        b,
-        a,
-        rounding or math.max(2, math.min(w, h) * 0.08)
-    ) == true
-end
-
-function FALLEN_HITFX_DRAW_SHEET_FRAME(
-    handle,
-    frame,
-    cols,
-    rows,
-    x,
-    y,
-    w,
-    h,
-    r,
-    g,
-    b,
-    a,
-    rounding
-)
-    cols = math.max(1, math.floor(cols or 4))
-    rows = math.max(1, math.floor(rows or 4))
-    local total = cols * rows
-    frame = math.floor(clamp(tonumber(frame) or 0, 0, total - 1))
-    local cx = frame % cols
-    local cy = math.floor(frame / cols)
-    local u0 = cx / cols
-    local v0 = cy / rows
-    local u1 = (cx + 1) / cols
-    local v1 = (cy + 1) / rows
-    return FALLEN_HITFX_DRAW_IMAGE_UV(handle, x, y, w, h, r, g, b, a, u0, v0, u1, v1, rounding)
-end
-
-function FALLEN_HITFX_RAND(seed)
-    local x =
-        math.sin(
-            (seed or 1) * 12.9898
-            + 78.233
-        ) * 43758.5453
-
-    return x - math.floor(x)
-end
-
-function FALLEN_HITFX_DRAW_FALLEN(
-    kind,
-    sx,
-    sy,
-    size,
-    t,
-    alpha,
-    col,
-    seed
-)
-    local out =
-        1 - (1 - t) * (1 - t)
-
-    local fade =
-        math.max(
-            0,
-            1 - t
-        )
-
-    if kind == 1 then
-        local handle = FALLEN_HITFX_IMAGE(
-            "hitfx_spark_sheet",
-            FALLEN_BT_IMAGE.hitfx_spark_sheet_url
-        )
-
-        local frame = math.floor(clamp(out * 15, 0, 15))
-        local s = size * (1.45 + 0.30 * out)
-        local drawn = FALLEN_HITFX_DRAW_SHEET_FRAME(
-            handle,
-            frame,
-            4,
-            4,
-            sx - s * 0.5,
-            sy - s * 0.5,
-            s,
-            s,
-            1,
-            1,
-            1,
-            alpha * (1 - t * 0.35),
-            s * 0.18
-        )
-
-        if not drawn then
-            local rays = 8
-            local inner = size * (0.12 + 0.35 * out)
-            local outer = size * (0.45 + 0.85 * out)
-            for k = 1, rays do
-                local ang = (k / rays) * math.pi * 2 + (seed or 0) * 0.1
-                DrawLine(
-                    sx + math.cos(ang) * inner,
-                    sy + math.sin(ang) * inner,
-                    sx + math.cos(ang) * outer,
-                    sy + math.sin(ang) * outer,
-                    col[1], col[2], col[3],
-                    alpha * fade,
-                    1.8
-                )
-            end
-            if type(DrawCircleFilled) == "function" then
-                DrawCircleFilled(sx, sy, math.max(1.5, size * 0.16 * fade), 1, 1, 1, alpha * 0.9 * fade)
-            end
-        end
-
-    elseif kind == 2 then
-        local handle = FALLEN_HITFX_IMAGE(
-            "hitfx_smokering_sheet",
-            FALLEN_BT_IMAGE.hitfx_smokering_sheet_url
-        )
-
-        local frame = math.floor(clamp(out * 15, 0, 15))
-        local s = size * (1.20 + 2.75 * out)
-        local drawn = FALLEN_HITFX_DRAW_SHEET_FRAME(
-            handle,
-            frame,
-            4,
-            4,
-            sx - s * 0.5,
-            sy - s * 0.5,
-            s,
-            s,
-            col[1],
-            col[2],
-            col[3],
-            alpha * 0.95 * fade,
-            s * 0.22
-        )
-
-        if not drawn and type(DrawCircle) == "function" then
-            local r = size * (0.35 + 1.15 * out)
-            DrawCircle(sx, sy, r, col[1], col[2], col[3], alpha * 0.85 * fade, 2.2)
-            DrawCircle(sx, sy, r * 0.72, col[1], col[2], col[3], alpha * 0.45 * fade, 1.4)
-        end
-
-    elseif kind == 3 then
-        local handle = FALLEN_HITFX_IMAGE(
-            "hitfx_particles_sheet",
-            FALLEN_BT_IMAGE.hitfx_particles_sheet_url
-        )
-
-        local frame = math.floor(clamp(out * 15, 0, 15))
-
-        for k = 1, 6 do
-            local sd = (seed or 1) + k * 19.73
-            local ang = (k / 6) * math.pi * 2 + math.sin(sd) * 0.45
-            local spread = size * (0.16 + 1.28 * out) * (0.75 + FALLEN_HITFX_RAND(sd + 2) * 0.55)
-            local px = sx + math.cos(ang) * spread
-            local py = sy + math.sin(ang) * spread
-            local ps = size * (0.42 + FALLEN_HITFX_RAND(sd + 4) * 0.28)
-            local rr, gg, bb = col[1], col[2], col[3]
-            if k % 2 == 1 then
-                rr, gg, bb = 1.0, 0.22, 0.86
-            end
-            local drawn = FALLEN_HITFX_DRAW_SHEET_FRAME(
-                handle,
-                frame,
-                4,
-                4,
-                px - ps * 0.5,
-                py - ps * 0.5,
-                ps,
-                ps,
-                rr,
-                gg,
-                bb,
-                alpha * 0.92 * fade,
-                ps * 0.20
-            )
-            if not drawn and type(DrawCircleFilled) == "function" then
-                DrawCircleFilled(px, py, math.max(1.5, ps * 0.24 * fade), rr, gg, bb, alpha * 0.9 * fade)
-            end
-        end
-
-    elseif kind == 4 then
-        local handle = FALLEN_HITFX_IMAGE(
-            "hitfx_test1_sheet",
-            FALLEN_BT_IMAGE.hitfx_test1_sheet_url
-        )
-
-        local frame = math.floor(clamp(out * 15, 0, 15))
-        local s = size * (1.45 + 0.30 * out)
-        local drawn = FALLEN_HITFX_DRAW_SHEET_FRAME(
-            handle,
-            frame,
-            4,
-            4,
-            sx - s * 0.5,
-            sy - s * 0.5,
-            s,
-            s,
-            col[1],
-            col[2],
-            col[3],
-            alpha * 0.98 * fade,
-            s * 0.18
-        )
-
-        if not drawn then
-            local arm = size * (0.35 + 0.55 * out)
-            local rot = out * 0.9
-            for k = 0, 3 do
-                local ang = rot + k * (math.pi * 0.5)
-                DrawLine(sx, sy, sx + math.cos(ang) * arm, sy + math.sin(ang) * arm, col[1], col[2], col[3], alpha * fade, 2.0)
-            end
-            if type(DrawCircle) == "function" then
-                DrawCircle(sx, sy, arm * 0.7, col[1], col[2], col[3], alpha * 0.65 * fade, 1.4)
-            end
-        end
-
-    elseif kind == 5 then
-        local handle = FALLEN_HITFX_IMAGE(
-            "hitfx_test2_sheet",
-            FALLEN_BT_IMAGE.hitfx_test2_sheet_url
-        )
-
-        local frame = math.floor(clamp(out * 15, 0, 15))
-        local s = size * (1.45 + 0.30 * out)
-        local drawn = FALLEN_HITFX_DRAW_SHEET_FRAME(
-            handle,
-            frame,
-            4,
-            4,
-            sx - s * 0.5,
-            sy - s * 0.5,
-            s,
-            s,
-            1,
-            1,
-            1,
-            alpha * 0.96 * fade,
-            s * 0.18
-        )
-
-        if not drawn then
-            local d0 = size * 0.16
-            local d1 = size * (0.42 + 0.35 * out)
-            for k = 0, 3 do
-                local ang = math.pi * 0.25 + k * (math.pi * 0.5)
-                local ca, sa = math.cos(ang), math.sin(ang)
-                DrawLine(sx + ca * d0, sy + sa * d0, sx + ca * d1, sy + sa * d1, col[1], col[2], col[3], alpha * fade, 2.2)
-            end
-        end
-
-    elseif kind == 6 then
-        local handle = FALLEN_HITFX_IMAGE(
-            "hitfx_ice_sheet",
-            FALLEN_BT_IMAGE.hitfx_ice_sheet_url
-        )
-
-        local frame = math.floor(clamp(out * 15, 0, 15))
-        local s = size * (1.45 + 0.30 * out)
-        local drawn = FALLEN_HITFX_DRAW_SHEET_FRAME(
-            handle,
-            frame,
-            4,
-            4,
-            sx - s * 0.5,
-            sy - s * 0.5,
-            s,
-            s,
-            0.78,
-            0.94,
-            1.0,
-            alpha * 0.98 * fade,
-            s * 0.18
-        )
-
-        if not drawn then
-            local arm = size * (0.38 + 0.65 * out)
-            for k = 0, 5 do
-                local ang = k * (math.pi / 3) + 0.2
-                DrawLine(sx, sy, sx + math.cos(ang) * arm, sy + math.sin(ang) * arm, 0.78, 0.94, 1.0, alpha * fade, 1.8)
-            end
-        end
-
-    elseif kind == 7 then
-        local handle = FALLEN_HITFX_IMAGE(
-            "hitfx_crystal_sheet",
-            FALLEN_BT_IMAGE.hitfx_crystal_sheet_url
-        )
-
-        local frame = math.floor(clamp(out * 15, 0, 15))
-        local s = size * (1.45 + 0.30 * out)
-        local drawn = FALLEN_HITFX_DRAW_SHEET_FRAME(
-            handle,
-            frame,
-            4,
-            4,
-            sx - s * 0.5,
-            sy - s * 0.5,
-            s,
-            s,
-            1.0,
-            0.78,
-            0.78,
-            alpha * 0.98 * fade,
-            s * 0.18
-        )
-
-        if not drawn then
-            local rad = size * (0.38 + 0.55 * out)
-            for k = 0, 3 do
-                local a0 = k * (math.pi * 0.5) + out * 0.4
-                local a1 = (k + 1) * (math.pi * 0.5) + out * 0.4
-                DrawLine(
-                    sx + math.cos(a0) * rad, sy + math.sin(a0) * rad,
-                    sx + math.cos(a1) * rad, sy + math.sin(a1) * rad,
-                    col[1], col[2], col[3], alpha * fade, 2.0
-                )
-            end
-        end
-    end
-end
-
-function FALLEN_HITFX_ADD(pos)
-    if not pos then
-        return
-    end
-
-    FALLEN_HITFX.items[#FALLEN_HITFX.items + 1] = {
-        x = pos.X,
-        y = pos.Y,
-        z = pos.Z,
-        _base = {
-            X = pos.X,
-            Y = pos.Y,
-            Z = pos.Z,
-        },
-        _offset = {
-            X = pos.X,
-            Y = pos.Y,
-            Z = pos.Z,
-        },
-        created = tick(),
-        seed =
-            (#FALLEN_HITFX.items + 1) * 31
-            + math.floor(tick() * 1000),
-    }
-
-    while #FALLEN_HITFX.items > 25 do
-        table.remove(
-            FALLEN_HITFX.items,
-            1
-        )
-    end
-end
-
-function FALLEN_HITFX_VFX_KIND(
-    inst
-)
-    if not inst
-        or not FALLEN_BT_VFX_INSTANCE_VALID(
-            inst
-        )
-    then
-        return nil
-    end
-
-    local name = nil
-
-    pcall(function()
-        name =
-            inst:get_name()
-    end)
-
-    name =
-        string.lower(
-            tostring(
-                name or ""
-            )
-        )
-
-    if name == "bloodpart"
-        or string.find(name, "blood", 1, true) ~= nil
-    then
-        return "bloodpart"
-    end
-
-    return nil
-end
-
-
-function FALLEN_HITFX_FOV_RADIUS()
-    local base = key_down(0x02) == true and 110 or 150
-    if S.silent_enabled == true then
-        return math.max(base, (tonumber(S.silent_fov) or 180) + 45)
-    end
-    return base
-end
-
-
-function FALLEN_HITFX_FOV_CENTER()
+function FALLEN_BT_ASSET_FOV_CENTER()
     local cx, cy =
         nil,
         nil
@@ -16721,635 +12970,12 @@ function FALLEN_HITFX_FOV_CENTER()
         tonumber(cx),
         tonumber(cy)
 end
-
-
-function FALLEN_HITFX_CAPTURE_SHOT_VIEW(force)
-    local now = tick()
-
-    if force ~= true
-        and now - (tonumber(FALLEN_HITFX.vfx_shot_view_last) or 0) < 0.040
-    then
-        return
-    end
-
-    FALLEN_HITFX.vfx_shot_view_last = now
-
-    local cam = nil
-    local cam_pos = nil
-    local rot = nil
-    local fov = nil
-
-    if rbx and type(rbx.camera) == "function" then
-        pcall(function() cam = rbx.camera() end)
-        if cam then
-            pcall(function() cam_pos = cam:camera_pos() end)
-            pcall(function() rot = cam:camera_rotation() end)
-            pcall(function() fov = cam:camera_fov() end)
-        end
-    end
-
-    if (not cam_pos or cam_pos.X == nil) and aim and type(aim.get_camera_position) == "function" then
-        pcall(function() cam_pos = aim.get_camera_position() end)
-    end
-    if (type(rot) ~= "table" or #rot < 9) and aim and type(aim.get_camera_rotation) == "function" then
-        pcall(function() rot = aim.get_camera_rotation() end)
-    end
-    if fov == nil and aim and type(aim.get_camera_fov) == "function" then
-        pcall(function() fov = aim.get_camera_fov() end)
-    end
-
-    if not cam_pos
-        or type(rot) ~= "table"
-        or #rot < 9
-    then
-        return
-    end
-
-    local dims = nil
-
-    if type(ScreenSize) == "function" then
-        pcall(function()
-            dims = ScreenSize()
-        end)
-    end
-
-    if type(dims) ~= "table" then
-        return
-    end
-
-    local vw = tonumber(dims.Width or dims.width or dims.X or dims.x)
-    local vh = tonumber(dims.Height or dims.height or dims.Y or dims.y)
-
-    if not vw or not vh or vw <= 0 or vh <= 0 then
-        return
-    end
-
-    local cx, cy = FALLEN_HITFX_FOV_CENTER()
-
-    if not cx or not cy then
-        cx = vw * 0.5
-        cy = vh * 0.5
-    end
-
-    fov = tonumber(fov) or math.rad(70)
-
-    if fov > math.pi * 1.25 then
-        fov = math.rad(fov)
-    end
-
-    fov = clamp(fov, math.rad(20), math.rad(150))
-
-    local snapshot = {
-        time = now,
-        px = tonumber(cam_pos.X),
-        py = tonumber(cam_pos.Y),
-        pz = tonumber(cam_pos.Z),
-        rx = tonumber(rot[1]),
-        ry = tonumber(rot[4]),
-        rz = tonumber(rot[7]),
-        ux = tonumber(rot[2]),
-        uy = tonumber(rot[5]),
-        uz = tonumber(rot[8]),
-        fx = -tonumber(rot[3]),
-        fy = -tonumber(rot[6]),
-        fz = -tonumber(rot[9]),
-        vw = vw,
-        vh = vh,
-        cx = tonumber(cx),
-        cy = tonumber(cy),
-        fov = fov,
-        radius = FALLEN_HITFX_FOV_RADIUS(),
-    }
-
-    for _, key in ipairs({
-        "px", "py", "pz",
-        "rx", "ry", "rz",
-        "ux", "uy", "uz",
-        "fx", "fy", "fz",
-        "vw", "vh", "cx", "cy", "fov", "radius",
-    }) do
-        if snapshot[key] == nil then
-            return
-        end
-    end
-
-    local list = FALLEN_HITFX.vfx_shot_views
-    list[#list + 1] = snapshot
-
-    for i = #list, 1, -1 do
-        if now - (tonumber(list[i].time) or 0) > 1.05 then
-            table.remove(list, i)
-        end
-    end
-
-    while #list > 32 do
-        table.remove(list, 1)
-    end
-end
-
-function FALLEN_HITFX_FOV_CHECK_SNAPSHOT(pos, snapshot)
-    if not pos or type(snapshot) ~= "table" then
-        return false, nil
-    end
-
-    local dx = tonumber(pos.X) - tonumber(snapshot.px)
-    local dy = tonumber(pos.Y) - tonumber(snapshot.py)
-    local dz = tonumber(pos.Z) - tonumber(snapshot.pz)
-
-    if not dx or not dy or not dz then
-        return false, nil
-    end
-
-    local local_x = dx * snapshot.rx + dy * snapshot.ry + dz * snapshot.rz
-    local local_y = dx * snapshot.ux + dy * snapshot.uy + dz * snapshot.uz
-    local local_z = dx * snapshot.fx + dy * snapshot.fy + dz * snapshot.fz
-
-    if local_z <= 0.001 then
-        return false, nil
-    end
-
-    local focal = snapshot.vh / (2 * math.tan(snapshot.fov * 0.5))
-    if focal <= 0 then
-        return false, nil
-    end
-
-    local sx = snapshot.vw * 0.5 + (local_x / local_z) * focal
-    local sy = snapshot.vh * 0.5 - (local_y / local_z) * focal
-    local ddx = sx - snapshot.cx
-    local ddy = sy - snapshot.cy
-    local dist_sq = ddx * ddx + ddy * ddy
-    local radius = tonumber(snapshot.radius) or 40
-
-    return dist_sq <= radius * radius, dist_sq
-end
-
-function FALLEN_HITFX_FOV_CHECK_SHOT_VIEWS(pos, max_age)
-    local list = FALLEN_HITFX.vfx_shot_views
-
-    if type(list) ~= "table" or #list == 0 then
-        return false, nil
-    end
-
-    local now = tick()
-    local age_limit = tonumber(max_age) or 1.00
-    local best_dist_sq = nil
-
-    for i = #list, 1, -1 do
-        local snapshot = list[i]
-        local age = now - (tonumber(snapshot.time) or 0)
-
-        if age <= age_limit then
-            local ok, dist_sq = FALLEN_HITFX_FOV_CHECK_SNAPSHOT(pos, snapshot)
-
-            if ok then
-                return true, dist_sq
-            end
-
-            if dist_sq ~= nil and (best_dist_sq == nil or dist_sq < best_dist_sq) then
-                best_dist_sq = dist_sq
-            end
-        end
-    end
-
-    return false, best_dist_sq
-end
-
-function FALLEN_HITFX_FIND_NEW_IMPACT(
-    previous,
-    current,
-    shot_age
-)
-    if type(current) ~= "table" then
-        return nil
-    end
-
-    previous =
-        type(previous) == "table"
-        and previous
-        or {}
-
-    shot_age =
-        tonumber(shot_age)
-        or 999
-
-    local best_pos =
-        nil
-
-    local best_screen_dist_sq =
-        nil
-
-    for key, inst in pairs(current) do
-        if previous[key] == nil then
-            local kind =
-                FALLEN_HITFX_VFX_KIND(
-                    inst
-                )
-
-            local allowed =
-                kind == "bloodpart"
-                and shot_age <= 1.00
-
-            if allowed then
-                local pos =
-                    FALLEN_BT_VFX_POSITION(
-                        inst
-                    )
-
-                if pos then
-                    local inside, screen_dist_sq =
-                        FALLEN_HITFX_FOV_CHECK_SHOT_VIEWS(
-                            pos,
-                            1.00
-                        )
-
-                    if inside
-                        and screen_dist_sq ~= nil
-                        and (
-                            best_screen_dist_sq == nil
-                            or screen_dist_sq < best_screen_dist_sq
-                        )
-                    then
-                        best_screen_dist_sq =
-                            screen_dist_sq
-
-                        best_pos = {
-                            X = pos.X,
-                            Y = pos.Y,
-                            Z = pos.Z,
-                        }
-                    end
-                end
-            end
-        end
-    end
-
-    return best_pos
-end
-
-
-function FALLEN_HITFX_VFX_TICK()
-    local enabled =
-        S.hit_effect_enabled == true
-        and FALLEN_BT_WEAPON_READY()
-
-    if not enabled then
-        if FALLEN_HITFX.vfx_runtime_active == true then
-            FALLEN_HITFX.vfx_seen = {}
-            FALLEN_HITFX.vfx_seen_init = false
-            FALLEN_HITFX.vfx_prev_lmb = false
-            FALLEN_HITFX.vfx_watch_until = 0
-            FALLEN_HITFX.vfx_shot_time = nil
-            FALLEN_HITFX.vfx_shot_views = {}
-            FALLEN_HITFX.vfx_shot_view_last = 0
-            FALLEN_HITFX.vfx_idle_scan_last = 0
-            FALLEN_HITFX.vfx_scan_generation = nil
-        end
-
-        FALLEN_HITFX.vfx_runtime_active = false
-        return
-    end
-
-    FALLEN_HITFX.vfx_runtime_active = true
-
-    local now = tick()
-    local lmb =
-        (S.visible ~= true)
-        and key_down(VK_LBUTTON) == true
-
-    local watch_until =
-        tonumber(
-            FALLEN_HITFX.vfx_watch_until
-        )
-        or 0
-
-    local tracer_needs_holes =
-        S.bullet_tracer_enabled == true
-
-    if not lmb
-        and now >= watch_until
-    then
-        FALLEN_PLAYER_HIT_POLL(now, false, nil)
-        if now
-            - (
-                tonumber(
-                    FALLEN_HITFX.vfx_idle_scan_last
-                )
-                or 0
-            )
-            >= 0.50
-        then
-            local current, generation =
-                FALLEN_BT_VFX_SCAN(
-                    0.50,
-                    tracer_needs_holes
-                )
-
-            FALLEN_HITFX.vfx_seen = current
-            FALLEN_HITFX.vfx_seen_init = true
-            FALLEN_HITFX.vfx_scan_generation = generation
-            FALLEN_HITFX.vfx_idle_scan_last = now
-        end
-
-        FALLEN_HITFX.vfx_prev_lmb = false
-        FALLEN_HITFX.vfx_shot_time = nil
-
-        if #FALLEN_HITFX.vfx_shot_views > 0 then
-            FALLEN_HITFX.vfx_shot_views = {}
-        end
-
-        FALLEN_HITFX.vfx_shot_view_last = 0
-        return
-    end
-
-    if lmb
-        and FALLEN_HITFX.vfx_prev_lmb ~= true
-    then
-        if FALLEN_HITFX.vfx_seen_init ~= true then
-            local init_snap, init_gen = FALLEN_BT_VFX_SCAN(0.015, tracer_needs_holes)
-            FALLEN_HITFX.vfx_seen = init_snap or {}
-            FALLEN_HITFX.vfx_seen_init = true
-            FALLEN_HITFX.vfx_scan_generation = init_gen
-        end
-        FALLEN_HITFX.vfx_shot_time = now
-        FALLEN_HITFX.vfx_watch_until = now + 1.00
-        FALLEN_HITFX_CAPTURE_SHOT_VIEW(true)
-
-    elseif lmb then
-        FALLEN_HITFX.vfx_shot_time = now
-        FALLEN_HITFX.vfx_watch_until = now + 1.00
-        FALLEN_HITFX_CAPTURE_SHOT_VIEW(false)
-    end
-
-    FALLEN_HITFX.vfx_prev_lmb = lmb
-
-    FALLEN_PLAYER_HIT_POLL(now, true, FALLEN_BT_ORIGIN())
-
-    local current, generation =
-        FALLEN_BT_VFX_SCAN(
-            0.040,
-            tracer_needs_holes
-        )
-
-    if generation ~= nil
-        and generation
-            == FALLEN_HITFX.vfx_scan_generation
-    then
-        return
-    end
-
-    local previous =
-        FALLEN_HITFX.vfx_seen
-        or {}
-
-    FALLEN_HITFX.vfx_scan_generation =
-        generation
-
-    FALLEN_HITFX.vfx_seen =
-        current
-
-    local shot_age =
-        now
-        - (
-            tonumber(
-                FALLEN_HITFX.vfx_shot_time
-            )
-            or now
-        )
-
-    local impact_pos =
-        FALLEN_HITFX_FIND_NEW_IMPACT(
-            previous,
-            current,
-            shot_age
-        )
-
-    if impact_pos then
-        FALLEN_HITFX_ADD(
-            impact_pos
-        )
-        A.last_hitfx_spawn = now
-    end
-end
-
-function FALLEN_HITFX_WORLD_PIXEL_SIZE(hit, kind)
-    if not hit then
-        return 48
-    end
-
-    local base =
-        hit._base
-        or {
-            X = hit.x,
-            Y = hit.y,
-            Z = hit.z,
-        }
-
-    hit._base = base
-    base.X = hit.x
-    base.Y = hit.y
-    base.Z = hit.z
-
-    local world_size = 4.0
-
-    if kind == 1
-        or kind == 4
-        or kind == 5
-        or kind == 6
-        or kind == 7
-    then
-        world_size = 8.0
-
-    elseif kind == 2 then
-        world_size = 4.0
-
-    elseif kind == 3 then
-        world_size = 3.0
-    end
-
-    local offset =
-        hit._offset
-        or {
-            X = hit.x,
-            Y = hit.y + world_size,
-            Z = hit.z,
-        }
-
-    hit._offset = offset
-    offset.X = hit.x
-    offset.Y = hit.y + world_size
-    offset.Z = hit.z
-
-    local a =
-        FALLEN_BT_PROJECT(base)
-
-    local b =
-        FALLEN_BT_PROJECT(offset)
-
-    if a and b then
-        local dx =
-            (b.X or 0)
-            - (a.X or 0)
-
-        local dy =
-            (b.Y or 0)
-            - (a.Y or 0)
-
-        local px =
-            math.sqrt(
-                dx * dx
-                + dy * dy
-            )
-
-        if kind == 1
-            or kind == 4
-            or kind == 5
-            or kind == 6
-            or kind == 7
-        then
-            return clamp(px, 34, 220)
-
-        elseif kind == 2 then
-            return clamp(px, 28, 170)
-
-        else
-            return clamp(px, 24, 145)
-        end
-    end
-
-    if kind == 1
-        or kind == 4
-        or kind == 5
-        or kind == 6
-        or kind == 7
-    then
-        return 86
-
-    elseif kind == 2 then
-        return 64
-    end
-
-    return 58
-end
-
-function FALLEN_HITFX_DRAW_ONE(hit, age, life, kind)
-    local base =
-        hit._base
-        or {
-            X = hit.x,
-            Y = hit.y,
-            Z = hit.z,
-        }
-
-    hit._base = base
-    base.X = hit.x
-    base.Y = hit.y
-    base.Z = hit.z
-
-    local s =
-        FALLEN_BT_PROJECT(base)
-
-    if not s then
-        return
-    end
-
-    local t =
-        clamp(
-            age / life,
-            0,
-            1
-        )
-
-    local alpha =
-        1 - t
-
-    -- Match fallen_ultimate's WORLD-space particle sizing instead of fixed
-    -- screen pixels. Near hits render larger; far hits render smaller.
-    kind = tonumber(kind) or FALLEN_HITFX_STYLE_INDEX()
-    local size = FALLEN_HITFX_WORLD_PIXEL_SIZE(hit, kind)
-
-    -- User scale for every hit effect. Default is intentionally smaller
-    -- than the previous build.
-    size =
-        size
-        * clamp(
-            tonumber(S.hit_effect_size) or 0.65,
-            0.25,
-            1.50
-        )
-
-    FALLEN_HITFX_DRAW_FALLEN(
-        kind,
-        s.X,
-        s.Y,
-        size,
-        t,
-        alpha,
-        { 1, 1, 1, 1 },
-        hit.seed
-    )
-end
-
-function FALLEN_HITFX_DRAW()
-    if type(FALLEN_HITFX.items) ~= "table" then
-        FALLEN_HITFX.items = {}
-    end
-
-    local now = tick()
-
-    local kind = FALLEN_HITFX_STYLE_INDEX()
-    local life = 1.0
-
-    if kind == 1 then
-        life = 0.55
-    elseif kind == 2 then
-        life = 1.0
-    elseif kind == 3 then
-        life = 1.0
-    end
-
-    for i = #FALLEN_HITFX.items, 1, -1 do
-        local hit =
-            FALLEN_HITFX.items[i]
-
-        local age =
-            now - (hit.created or now)
-
-        if age > life
-            or S.hit_effect_enabled ~= true
-        then
-            table.remove(
-                FALLEN_HITFX.items,
-                i
-            )
-        else
-            FALLEN_HITFX_DRAW_ONE(
-                hit,
-                age,
-                life,
-                kind
-            )
-        end
-    end
-end
-
-function FALLEN_HITFX_TICK()
-    if _G.FallenMenuReady ~= true then
-        return
-    end
-
-    FALLEN_HITFX_VFX_TICK()
-    FALLEN_HITFX_DRAW()
-end
-
 hooks.on_render(function()
     local ok, err =
         pcall(
             FALLEN_BT_TICK
         )
 
-    pcall(
-        FALLEN_HITFX_TICK
-    )
 
     if not ok then
         FALLEN_BT =
@@ -21244,6 +16870,19 @@ then
         if FAP.locked_target_addr == addr then
             FAP.locked_target_addr = nil
         end
+        if addr ~= nil and addr ~= 0 then
+            local sk = tostring(addr)
+            if type(A.hit_hp_map) == "table" then
+                A.hit_hp_map[addr] = nil
+                A.hit_hp_map[sk] = nil
+            end
+            if type(A.armor_weapon_cache) == "table" then
+                A.armor_weapon_cache[sk] = nil
+            end
+            if type(A.armor_item_cache) == "table" then
+                A.armor_item_cache[sk] = nil
+            end
+        end
     end)
 end
 
@@ -24435,6 +20074,9 @@ end
 local function fallen_presets_sorted()
     local config = FALLEN_CONFIGS.CONFIG
     local sorted = {}
+    if type(config) ~= "table" or type(config.list) ~= "table" then
+        return sorted
+    end
     local query = tostring(A.config_search_query or ""):lower()
     for _, name in ipairs(config.list) do
         if query == "" or tostring(name):lower():find(query, 1, true) then
@@ -24443,15 +20085,17 @@ local function fallen_presets_sorted()
     end
     local mode = A.config_sort_mode or "recent"
     if mode == "alphabetic" then
-        table.sort(sorted, function(a,b) return a:lower() < b:lower() end)
+        table.sort(sorted, function(a,b) return tostring(a):lower() < tostring(b):lower() end)
     else
         local rank = {}
         local sequence = mode == "modified" and FALLEN_CONFIGS.recent()
             or FALLEN_CONFIGS.created()
-        for i, name in ipairs(sequence) do rank[name] = i end
+        if type(sequence) == "table" then
+            for i, name in ipairs(sequence) do rank[name] = i end
+        end
         table.sort(sorted, function(a,b)
             local ai, bi = rank[a] or 100000, rank[b] or 100000
-            if ai == bi then return a:lower() < b:lower() end
+            if ai == bi then return tostring(a):lower() < tostring(b):lower() end
             return ai < bi
         end)
     end
@@ -26787,22 +22431,6 @@ end
 function FALLEN_HOTKEYS_ITEM_ROWS()
     local rows = {}
 
-    if S.silent_enabled == true and S.silent_bind_visible ~= false then
-        local silent_vk =
-            math.floor(
-                tonumber(S.silent_key)
-                or 0
-            )
-
-        rows[#rows + 1] = {
-            id = "silent",
-            label = "Silent",
-            icon = "silent",
-            active =
-                silent_vk <= 0
-                or FALLEN_BIND_ACTIVE("silent") == true,
-        }
-    end
 
     return rows
 end
@@ -26843,7 +22471,6 @@ function FALLEN_HOTKEYS_ITEM_STEP(
         )
 
     -- IMPORTANT: one timestamp per hotkey row.
-    -- Aimbot can no longer consume Silent's dt in the same render frame.
     A.keybinds_item_last_t[id] =
         now
 
@@ -27045,9 +22672,6 @@ function FALLEN_DRAW_HOTKEYS_ITEM(
     if row.icon == "aimbot" then
         item_icon =
             FALLEN_AIMBOT_TAB_ICON_GET()
-    elseif row.icon == "silent" then
-        item_icon =
-            FALLEN_SILENT_TAB_ICON_GET()
     end
 
     local text_x =
@@ -29192,208 +24816,6 @@ function FALLEN_DRAW_BT_ANIMATION_DROPDOWN(
 end
 
 
-function FALLEN_HITFX_STYLE_DROPDOWN_STEP()
-    local now = tick()
-
-    if A.hit_effect_style_last_t == nil then
-        A.hit_effect_style_last_t = now
-    end
-
-    local dt =
-        clamp(
-            now - A.hit_effect_style_last_t,
-            0,
-            0.05
-        )
-
-    A.hit_effect_style_last_t = now
-
-    local target =
-        A.hit_effect_style_open
-        and 1
-        or 0
-
-    local speed =
-        target > (A.hit_effect_style_anim or 0)
-        and 16
-        or 12
-
-    A.hit_effect_style_anim =
-        exp_chase(
-            A.hit_effect_style_anim or 0,
-            target,
-            speed,
-            dt
-        )
-
-    if math.abs(
-        (A.hit_effect_style_anim or 0)
-        - target
-    ) < 0.0015
-    then
-        A.hit_effect_style_anim = target
-    end
-
-    return
-        clamp(
-            A.hit_effect_style_anim or 0,
-            0,
-            1
-        )
-end
-
-function FALLEN_DRAW_HITFX_STYLE_DROPDOWN(
-    mx,
-    my,
-    clicked,
-    x,
-    y,
-    w
-)
-    local anim =
-        FALLEN_HITFX_STYLE_DROPDOWN_STEP()
-
-    if anim <= 0.004
-        and not A.hit_effect_style_open
-    then
-        return false
-    end
-
-    local options = {
-        "Spark",
-        "SmokeRing",
-        "particles.js",
-        "Idk",
-        "Cosmos",
-        "Ice",
-        "Crystal",
-    }
-
-    local item_h = 27
-    local full_h =
-        #options * item_h
-
-    local visible_h =
-        full_h
-        * ease_out_cubic(anim)
-
-    local panel_h =
-        math.max(
-            2,
-            visible_h
-        )
-
-    FALLEN_POPUP_GLOW(
-        x,
-        y,
-        w,
-        panel_h,
-        7,
-        0.9
-    )
-
-    rounded_fill(
-        x,
-        y,
-        w,
-        panel_h,
-        7,
-        C.group_box_bg
-    )
-
-    local panel_hot =
-        hover(
-            mx,
-            my,
-            x,
-            y,
-            w,
-            panel_h
-        )
-
-    for i, option in ipairs(options) do
-        local iy =
-            y + (i - 1) * item_h
-
-        local reveal =
-            clamp(
-                (
-                    visible_h
-                    - (i - 1) * item_h
-                )
-                / item_h,
-                0,
-                1
-            )
-
-        if reveal > 0.12 then
-            local item_hot =
-                reveal > 0.92
-                and hover(
-                    mx,
-                    my,
-                    x + 4,
-                    iy + 2,
-                    w - 8,
-                    item_h - 4
-                )
-
-            if item_hot then
-                rounded_fill(
-                    x + 4,
-                    iy + 2,
-                    w - 8,
-                    item_h - 4,
-                    5,
-                    C.frame_active
-                )
-            end
-
-            local selected =
-                tostring(
-                    S.hit_effect_style
-                    or "Spark"
-                ) == option
-
-            if selected then
-                rounded_fill(
-                    x + 4,
-                    iy + 2,
-                    3,
-                    item_h - 4,
-                    1,
-                    C.accent
-                )
-            end
-
-            text(
-                x + 12,
-                iy + 8,
-                option,
-                FALLEN_HOVER_TEXT(
-                    "hitfx_style:"
-                    .. tostring(option),
-                    item_hot,
-                    selected
-                        and C.text
-                        or C.text_dim
-                )
-            )
-
-            if clicked
-                and item_hot
-                and A.hit_effect_style_open
-            then
-                S.hit_effect_style = option
-                A.hit_effect_style_open = false
-                return true
-            end
-        end
-    end
-
-    return panel_hot
-end
-
 function FALLEN_DRAW_VISUALS_MAIN_PAGE(
     mx,
     my,
@@ -29414,8 +24836,6 @@ function FALLEN_DRAW_VISUALS_MAIN_PAGE(
         or (A.bullet_tracer_style_anim or 0) > 0.02
         or A.bullet_tracer_animation_open
         or (A.bullet_tracer_animation_anim or 0) > 0.02
-        or A.hit_effect_style_open
-        or (A.hit_effect_style_anim or 0) > 0.02
 
 
     -- Damage Numbers and World Weather were removed from this page.
@@ -29567,7 +24987,6 @@ function FALLEN_DRAW_VISUALS_MAIN_PAGE(
             not A.bullet_tracer_style_open
 
         if A.bullet_tracer_style_open then
-            A.hit_effect_style_open = false
             A.bullet_tracer_animation_open = false
         end
 
@@ -29673,7 +25092,6 @@ function FALLEN_DRAW_VISUALS_MAIN_PAGE(
 
         if A.bullet_tracer_animation_open then
             A.bullet_tracer_style_open = false
-            A.hit_effect_style_open = false
         end
 
         numeric_stop(true)
@@ -29850,174 +25268,6 @@ function FALLEN_DRAW_VISUALS_MAIN_PAGE(
         false
     )
 
-    local right_x =
-        x + card_w + 18
-
-    local right_w =
-        math.max(
-            220,
-            w - card_w - 18
-        )
-
-    section_title(
-        right_x,
-        y,
-        "Hit Effects"
-    )
-
-    card(
-        right_x,
-        y + 25,
-        right_w,
-        137,
-        11
-    )
-
-    toggle_row(
-        mx,
-        my,
-        controls_clicked,
-        right_x,
-        y + 32,
-        right_w,
-        "Hit Effects",
-        "hit_effect_enabled",
-        false
-    )
-
-    line(
-        right_x + 12,
-        y + 72,
-        right_x + right_w - 12,
-        y + 72,
-        C.divider,
-        1
-    )
-
-    local hit_style_y =
-        y + 73
-
-    local hit_style_box_w =
-        math.min(
-            164,
-            right_w * 0.60
-        )
-
-    local hit_style_box_x =
-        right_x
-        + right_w
-        - hit_style_box_w
-        - 12
-
-    local hit_style_box_y =
-        hit_style_y + 8
-
-    local hit_style_box_hot =
-        hover(
-            mx,
-            my,
-            hit_style_box_x,
-            hit_style_box_y,
-            hit_style_box_w,
-            25
-        )
-
-    text(
-        right_x + 13,
-        hit_style_y + 14,
-        "Hit Effect Style",
-        FALLEN_HOVER_TEXT(
-            "hitfx_style_label",
-            row_hover(
-                mx,
-                my,
-                right_x,
-                hit_style_y,
-                right_w,
-                41
-            ),
-            C.text
-        )
-    )
-
-    rounded_fill(
-        hit_style_box_x,
-        hit_style_box_y,
-        hit_style_box_w,
-        25,
-        6,
-        hit_style_box_hot
-            and { 0.110, 0.115, 0.135, 1 }
-            or C.toggle_off
-    )
-
-    text(
-        hit_style_box_x + 10,
-        hit_style_box_y + 7,
-        tostring(
-            S.hit_effect_style
-            or "Spark"
-        ),
-        FALLEN_HOVER_TEXT(
-            "hitfx_style_value",
-            hit_style_box_hot,
-            C.text
-        )
-    )
-
-    text(
-        hit_style_box_x + hit_style_box_w - 18,
-        hit_style_box_y + 7,
-        A.hit_effect_style_open
-            and "^"
-            or "v",
-        C.text_dim
-    )
-
-    if FALLEN_DROPDOWN_TRIGGER_ALLOWED(
-            clicked,
-            "hit_effect_style_open"
-        )
-        and hit_style_box_hot
-        and not A.world_color_picker_open
-        and not A.world_thunder_settings_open
-        and not A.world_rain_settings_open
-    then
-        A.hit_effect_style_open =
-            not A.hit_effect_style_open
-
-        if A.hit_effect_style_open then
-            A.bullet_tracer_style_open = false
-            A.bullet_tracer_animation_open = false
-        end
-
-        numeric_stop(true)
-    end
-
-    line(
-        right_x + 12,
-        y + 113,
-        right_x + right_w - 12,
-        y + 113,
-        C.divider,
-        1
-    )
-
-    slider_row(
-        mx,
-        my,
-        controls_clicked,
-        lmb,
-        right_x,
-        y + 114,
-        right_w,
-        "Hit Effect Size",
-        "hit_effect_size",
-        0.25,
-        1.50
-    )
-
-    -- Damage Numbers and World Weather removed.
 
     local dropdown_hot =
         FALLEN_DRAW_BT_STYLE_DROPDOWN(
@@ -30059,25 +25309,6 @@ function FALLEN_DRAW_VISUALS_MAIN_PAGE(
         A.bullet_tracer_animation_open = false
     end
 
-    local hit_dropdown_hot =
-        FALLEN_DRAW_HITFX_STYLE_DROPDOWN(
-            mx,
-            my,
-            clicked
-                and not A.world_color_picker_open,
-            hit_style_box_x,
-            hit_style_box_y + 30,
-            hit_style_box_w
-        )
-
-    if clicked
-        and A.hit_effect_style_open
-        and not hit_style_box_hot
-        and not hit_dropdown_hot
-        and not A.world_color_picker_open
-    then
-        A.hit_effect_style_open = false
-    end
 
 
 end
@@ -31621,12 +26852,6 @@ local function FALLEN_NL_FALLBACK_ICON(kind, cx, cy)
         line(cx + 5.5, cy, cx + 9, cy, c, 1.2)
         line(cx, cy - 9, cx, cy - 5.5, c, 1.2)
         line(cx, cy + 5.5, cx, cy + 9, c, 1.2)
-    elseif kind == "silent" then
-        line(cx + 1, cy - 8, cx - 4, cy + 0, c, 1.5)
-        line(cx - 4, cy + 0, cx + 1, cy + 0, c, 1.5)
-        line(cx + 1, cy + 0, cx - 1, cy + 8, c, 1.5)
-        line(cx - 1, cy + 8, cx + 6, cy - 2, c, 1.5)
-        line(cx + 6, cy - 2, cx + 1, cy - 2, c, 1.5)
     elseif kind == "players" then
         circle(cx - 3.5, cy - 4, 2.7, c, 1.4)
         circle(cx + 4.0, cy - 3, 2.3, c, 1.3)
@@ -31676,8 +26901,6 @@ local function FALLEN_NL_NAV_ITEM(mx, my, clicked, x, y, key, label, selected, a
     local icon_handle = nil
     if key == "rage" then
         icon_handle = FALLEN_AIMBOT_TAB_ICON_GET()
-    elseif key == "silent" then
-        icon_handle = FALLEN_SILENT_TAB_ICON_GET()
     elseif key == "players" then
         icon_handle = FALLEN_VISUALS_TAB_ICON_GET()
     elseif key == "world" then
@@ -31717,9 +26940,7 @@ local function FALLEN_NL_NAV_SELECT(tab, visuals)
     S.anim = 0
     A.aim_settings_open = false
     A.aim_part_dropdown_open = false
-    A.silent_part_dropdown_open = false
     A.fov_settings_open = false
-    A.silent_fov_settings_open = false
     A.damage_numbers_settings_open = false
     A.fov_picker_open = false
     A.world_settings_open = false
@@ -31730,7 +26951,6 @@ local function FALLEN_NL_NAV_SELECT(tab, visuals)
     FALLEN_COLOR_INPUT_STOP(true)
     numeric_stop(true)
     aim_bind_cancel()
-    FALLEN_SILENT_BIND_CANCEL()
 end
 
 -- =========================================================
@@ -31740,13 +26960,6 @@ end
 local FALLEN_SEARCH_ITEMS = {
     { "Recoil Control", "rcs_enabled", "Recoil Control" },
     { "Sideways Control", "rcs_sideways", "Recoil Control" },
-    { "Silent Aim", "silent_enabled", "Silent Aim" },
-    { "Team Check", "silent_team_check", "Silent Aim" },
-    { "Silent Sticky Aim", "silent_sticky_aim", "Silent Aim" },
-    { "Magic Bullet", "silent_magic_bullet", "Silent Aim" },
-    { "Silent FOV", "silent_fov_enabled", "Silent Aim" },
-    { "Silent FOV Glow", "silent_fov_glow_enabled", "Silent Aim" },
-    { "Silent Filled FOV", "silent_fov_filled", "Silent Aim" },
     { "World ESP", "world_esp_enabled", "World" },
     { "Node ESP", "world_node_esp_enabled", "World" },
     { "Plant ESP", "world_plant_esp_enabled", "World" },
@@ -31766,7 +26979,6 @@ local FALLEN_SEARCH_ITEMS = {
     { "Armor Glass", "armor_onplayer_glass", "Armor" },
     { "Bullet Tracers", "bullet_tracer_enabled", "Visuals" },
     { "Image Tracer Test x5", "bullet_tracer_image_test_enabled", "Visuals" },
-    { "Hit Effects", "hit_effect_enabled", "Visuals" },
     { "FPS", "misc_fps_enabled", "Main" },
     { "Snow", "menu_snow", "Menu settings" },
     { "Rain", "menu_rain", "Menu settings" },
@@ -31789,7 +27001,6 @@ local function fallen_search_open()
     A.search_prev_keys = {}
     numeric_stop(true)
     aim_bind_cancel()
-    FALLEN_SILENT_BIND_CANCEL()
     FALLEN_CONFIGS.input_focus(false)
     FALLEN_COLOR_INPUT_STOP(true)
     A.config_open = false
@@ -31799,14 +27010,12 @@ local function fallen_search_open()
     A.fov_picker_open = false
     A.aim_settings_open = false
     A.fov_settings_open = false
-    A.silent_fov_settings_open = false
     A.world_settings_open = false
     A.armor_settings_open = false
     A.world_color_picker_open = false
     A.world_color_picker_anim = 0
     A.base_box_settings_open = false
     A.aim_part_dropdown_open = false
-    A.silent_part_dropdown_open = false
     A.menu_scale_dropdown_open = false
     A.active_slider = nil
     A.menu_dragging = false
@@ -31943,9 +27152,6 @@ local function fallen_search_draw(wx, wy, mx, my, clicked)
                     if clicked and A.search_open and anim > 0.75 and hot then
                         value = not value
                         S[key] = value
-                        if type(FALLEN_SILENT_UI_VALUE_CHANGED) == "function" then
-                            FALLEN_SILENT_UI_VALUE_CHANGED(key, value)
-                        end
                     end
                     -- Same 30x17 switch geometry and animated track as original menu.
                     local target = value and 1 or 0
@@ -32016,7 +27222,6 @@ hooks.on_render(function()
     if rshift
         and not prev_rshift
         and not A.aim_bind_listening
-        and not A.silent_bind_listening
         and not A.config_input_focus
         and not A.color_input.focus
     then
@@ -32030,8 +27235,6 @@ hooks.on_render(function()
             A.aim_settings_anim = 0
             A.aim_part_dropdown_open = false
             A.aim_part_dropdown_anim = 0
-            A.silent_part_dropdown_open = false
-            A.silent_part_dropdown_anim = 0
 
             A.world_settings_open = false
             A.world_settings_anim = 0
@@ -32060,7 +27263,6 @@ hooks.on_render(function()
 
 
             aim_bind_cancel()
-            FALLEN_SILENT_BIND_CANCEL()
             FALLEN_BIND_CONTEXT_CLOSE()
         end
     end
@@ -32098,7 +27300,6 @@ hooks.on_render(function()
     else
         numeric_poll()
         aim_bind_poll()
-        FALLEN_SILENT_BIND_POLL()
         FALLEN_CONFIGS.input_poll()
         FALLEN_COLOR_INPUT_POLL()
     end
@@ -32538,9 +27739,6 @@ hooks.on_render(function()
     FALLEN_NL_NAV_ITEM(mx, my, nav_click, nav_x, wy + 90,
         "rage", "Recoil Control", not A.config_open and S.tab == 1,
         function() FALLEN_NL_NAV_SELECT(1) end)
-    FALLEN_NL_NAV_ITEM(mx, my, nav_click, nav_x, wy + 123,
-        "silent", "Silent Aim", not A.config_open and S.tab == 5,
-        function() FALLEN_NL_NAV_SELECT(5) end)
 
     text(wx + 20, wy + 163, "Visuals", C.text_faint)
     FALLEN_NL_NAV_ITEM(mx, my, nav_click, nav_x, wy + 183,
@@ -32920,23 +28118,11 @@ hooks.on_render(function()
 
     if A.bind_context == "aim" and S.tab ~= 1 then
         FALLEN_BIND_CONTEXT_CLOSE()
-    elseif A.bind_context == "silent" and S.tab ~= 5 then
-        FALLEN_BIND_CONTEXT_CLOSE()
     end
 
+    if S.tab == 5 then S.tab = 1 end
     if S.tab == 1 then
         draw_aimbot_page(
-            mx,
-            my,
-            page_clicked,
-            lmb,
-            page_rmb_clicked,
-            page_x,
-            page_y,
-            page_w
-        )
-    elseif S.tab == 5 then
-        FALLEN_DRAW_SILENT_AIM_PAGE(
             mx,
             my,
             page_clicked,
@@ -33671,18 +28857,10 @@ function FALLEN_BEGIN_IMAGE_PRELOAD()
         FALLEN_PRESETS_CLOUD_ICON_GET,
         FALLEN_SEARCH_ICON_GET,
         FALLEN_AIMBOT_TAB_ICON_GET,
-        FALLEN_HITFX_SPARK_SHEET_GET,
-        FALLEN_HITFX_SMOKERING_SHEET_GET,
-        FALLEN_HITFX_PARTICLES_SHEET_GET,
-        FALLEN_HITFX_TEST1_SHEET_GET,
-        FALLEN_HITFX_TEST2_SHEET_GET,
-        FALLEN_HITFX_ICE_SHEET_GET,
-        FALLEN_HITFX_CRYSTAL_SHEET_GET,
         FALLEN_BT_WATER_IMAGE_GET,
         FALLEN_GALAXY_IMAGE_GET,
         FALLEN_VISUALS_TAB_ICON_GET,
         FALLEN_MISC_TAB_ICON_GET,
-        FALLEN_SILENT_TAB_ICON_GET,
         FALLEN_WORLD_TAB_ICON_GET,
         FALLEN_ARMOR_TAB_ICON_GET,
         FALLEN_HOTKEYS_ICON_GET,
@@ -35227,14 +30405,16 @@ function FALLEN_DRAW_SECRET_CROSSHAIR_STYLE_DROPDOWN(
 end
 
 hooks.on_render(function()
-    if S.secret_crosshair ~= true then
+    if _G.FallenMenuReady ~= true
+        or S.secret_crosshair ~= true
+    then
         return
     end
 
-    local dims = nil
-    pcall(function()
-        dims = ScreenSize()
-    end)
+    local ok_dims, dims = pcall(ScreenSize)
+    if not ok_dims then
+        dims = nil
+    end
 
     local sw =
         dims
@@ -35951,15 +31131,15 @@ function FALLEN_MISC_FPS_ENABLE()
                     or spec.name == "FIntFRMMinGrassDistance"
                     or spec.name == "FIntFRMMaxGrassDistance"
                 then
-                    local orig_i32 = FALLEN_MISC_FPS_READ_VALUE(addr, "i32")
-                    if orig_i32 ~= nil and orig_i32 >= -1 and orig_i32 <= 100000 then
-                        write_kind = "i32"
-                        original = orig_i32
+                    local orig_f32 = FALLEN_MISC_FPS_READ_VALUE(addr, "f32")
+                    if orig_f32 ~= nil and orig_f32 == orig_f32 and orig_f32 >= -1 and orig_f32 <= 10000 then
+                        write_kind = "f32"
+                        original = orig_f32
                     else
-                        local orig_f32 = FALLEN_MISC_FPS_READ_VALUE(addr, "f32")
-                        if orig_f32 ~= nil and orig_f32 >= -1 and orig_f32 <= 10000 then
-                            write_kind = "f32"
-                            original = orig_f32
+                        local orig_i32 = FALLEN_MISC_FPS_READ_VALUE(addr, "i32")
+                        if orig_i32 ~= nil and orig_i32 >= -1 and orig_i32 <= 100000 then
+                            write_kind = "i32"
+                            original = orig_i32
                         end
                     end
                 else
@@ -36083,7 +31263,6 @@ function FALLEN_SECRET_DESYNC_FIND_MODULE()
 
     local found = nil
 
-    -- The host exposes Silent Aim as cheat.silent_aim, so try the matching
     -- built-in Desync module names first.
     if cheat then
         local direct = {
